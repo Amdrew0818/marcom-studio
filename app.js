@@ -47,14 +47,15 @@ const DEFAULT_CALIB = {
   titleSz: 40,
 };
 
-// 與請款單建築美學一致的預設極簡「AR」幾何線條 SVG 徽標
+// 與請款單建築美學一致的預設極簡「AR」幾何線條 SVG 徽標（28x28）
 const DEFAULT_AR_LOGO_SVG = `
-<svg class="brand-ar-svg" viewBox="0 0 46 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-label="AR">
-  <polyline points="3,20 11.5,4 20,20"/>
-  <line x1="6.4" y1="14.5" x2="16.6" y2="14.5"/>
-  <line x1="26" y1="20" x2="26" y2="4"/>
-  <path d="M26,4 H35.5 C39,4 41,6 41,9.2 C41,12.4 39,14.2 35.5,14.2 H26"/>
-  <line x1="34.2" y1="14.2" x2="41.5" y2="20"/>
+<svg class="brand-ar-svg" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-label="AR">
+  <rect x="1.5" y="1.5" width="25" height="25" rx="2" stroke-opacity="0.22"/>
+  <polyline points="5.2,20.5 9.4,7.5 13.6,20.5"/>
+  <line x1="6.8" y1="16" x2="12" y2="16"/>
+  <line x1="16.2" y1="20.5" x2="16.2" y2="7.5"/>
+  <path d="M16.2,7.5 H20.4 C22.2,7.5 23.2,8.7 23.2,10.6 C23.2,12.5 22.2,13.7 20.4,13.7 H16.2"/>
+  <line x1="19.6" y1="13.7" x2="23.4" y2="20.5"/>
 </svg>
 `;
 
@@ -1038,7 +1039,7 @@ function renderDrawerCalendarControls(p) {
   const savedDate = p["預計死線"] || p["結案日期"];
   const dateChanged = isCalOn && formDate && formDate !== savedDate;
 
-  $("drawerCalHint").textContent = formDate ? `死線 ${formDate}` : "尚未設定死線";
+  $("drawerCalHint").textContent = formDate ? `交期 ${formDate}` : "尚未設定交期";
 
   const wrap = $("drawerCalActionWrap");
   if (dateChanged) {
@@ -1906,7 +1907,7 @@ async function handleInlineDateSave(pid, ymd) {
     const res = await apiPost("updateProject", { Project_ID: pid, 預計死線: ymd });
     if (res.data) state.projects[idx] = res.data;
     renderAll();
-    showToast(ymd ? `死線設為 ${ymd}` : "已清除死線", "success", 1800);
+    showToast(ymd ? `交期設為 ${ymd}` : "已清除交期", "success", 1800);
   } catch (err) {
     state.projects[idx]["預計死線"] = prev;
     renderProjectsView();
@@ -2865,17 +2866,921 @@ function bindEvents() {
 
     if (e.key === "Escape") {
       closeMiniCal();
+      closeHelpPopover();
       const openM = document.querySelectorAll(".modal-backdrop.open");
       if (openM.length) openM.forEach((m) => m.classList.remove("open"));
+      else if ($("assistantDrawer").classList.contains("open")) closeAssistant();
       else if (state.activeProjectId) closeDrawer();
     }
   });
+
+  // 簡易操作說明面板切換
+  $("helpToggleBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("helpPopover").classList.toggle("open");
+  });
+  $("helpCloseBtn").addEventListener("click", closeHelpPopover);
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#helpPopover") && !e.target.closest("#helpToggleBtn")) {
+      closeHelpPopover();
+    }
+  });
+
+  // 匯入建案 Modal
+  $("openImportBtn").addEventListener("click", () => {
+    openModal("importModal");
+    renderImportPreview();
+    $("importRawInput").focus();
+  });
+  $("importRawInput").addEventListener("input", renderImportPreview);
+  $("importSampleBtn").addEventListener("click", () => {
+    $("importRawInput").value = [
+      "案件：2026 台日交流論壇",
+      "窗口：永日",
+      "公司：台日協會",
+      "交期：2026-12-22",
+      "報價：28000",
+      "備註：風格沿用極簡藍灰",
+      "",
+      "【A 主舞台區】",
+      "- 主視覺背板 x1 $8000（印刷輸出）",
+      "- 報到桌牌 x6 $500（印刷）",
+      "",
+      "【B 線上宣傳】",
+      "- 電子邀請卡 $2500（交檔）",
+      "- 簡報 PPT 公版 $3500（交檔）",
+    ].join("\n");
+    renderImportPreview();
+  });
+  $("importCommitBtn").addEventListener("click", handleCommitImportModal);
+
+  // 語音輸入按鈕
+  $("searchMicBtn").addEventListener("click", () => {
+    toggleVoiceMic($("searchMicBtn"), (text) => {
+      $("projectSearch").value = text;
+      state.searchQuery = text;
+      syncFilterStripUI();
+      renderProjectsView();
+    });
+  });
+  $("notesMicBtn").addEventListener("click", () => {
+    toggleVoiceMic($("notesMicBtn"), (text) => {
+      const box = $("dNotes");
+      const prev = box.value.trim();
+      box.value = prev ? `${prev}\n${text}` : text;
+      showToast("語音備註已附加", "success", 1800);
+    });
+  });
+  $("assistantMicBtn").addEventListener("click", () => {
+    toggleVoiceMic($("assistantMicBtn"), (text) => {
+      const inp = $("assistantInput");
+      inp.value = inp.value.trim() ? `${inp.value}\n${text}` : text;
+      inp.focus();
+    });
+  });
+
+  // AI 業務助理開關與互動
+  $("assistantFab").addEventListener("click", toggleAssistant);
+  $("mobileAssistantBtn").addEventListener("click", toggleAssistant);
+  $("assistantCloseBtn").addEventListener("click", closeAssistant);
+  $("assistantClearBtn").addEventListener("click", () => {
+    $("assistantMessages").innerHTML = "";
+    initAssistantWelcome();
+  });
+  $("assistantSendBtn").addEventListener("click", sendAssistantInput);
+  $("assistantInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendAssistantInput();
+    }
+  });
+  document.querySelectorAll("[data-assist-cmd]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cmd = btn.dataset.assistCmd;
+      if (cmd === "貼上清單建案") {
+        appendBotBubble(
+          "請直接將 Gemini 整理的專案與製作物清單（純文字條列或 JSON）貼到下方輸入框送出，我會自動解析交期、分區、品項與交檔／印刷標籤，讓您確認後一鍵寫入案件表。"
+        );
+        $("assistantInput").focus();
+      } else {
+        handleAssistantQuery(cmd);
+      }
+    });
+  });
+
+  // 助理內動態按鈕事件委派
+  $("assistantMessages").addEventListener("click", (e) => {
+    const openProj = e.target.closest("[data-assist-open-proj]");
+    if (openProj) {
+      openDrawer(openProj.dataset.assistOpenProj);
+      return;
+    }
+    const quickPrice = e.target.closest("[data-assist-price-kw]");
+    if (quickPrice) {
+      handleAssistantQuery(`${quickPrice.dataset.assistPriceKw} 單價`);
+      return;
+    }
+    const quickLineClient = e.target.closest("[data-assist-line-client]");
+    if (quickLineClient) {
+      handleAssistantQuery(`${quickLineClient.dataset.assistLineClient} 請款文字`);
+      return;
+    }
+    const copyBtn = e.target.closest("[data-assist-copy-id]");
+    if (copyBtn) {
+      const txt = assistantStore.copyTexts.get(copyBtn.dataset.assistCopyId);
+      if (txt) {
+        navigator.clipboard
+          .writeText(txt)
+          .then(() => showToast("已複製對帳文案", "success"))
+          .catch(() => prompt("請複製以下文案：", txt));
+      }
+      return;
+    }
+    const invBtn = e.target.closest("[data-assist-inv-id]");
+    if (invBtn) {
+      const pids = assistantStore.invoiceSets.get(invBtn.dataset.assistInvId);
+      if (pids && pids.length) {
+        handoffProjectsToInvoice(pids);
+        closeAssistant();
+      }
+      return;
+    }
+    const commitBtn = e.target.closest("[data-assist-commit-id]");
+    if (commitBtn) {
+      const draft = assistantStore.drafts.get(commitBtn.dataset.assistCommitId);
+      if (draft) {
+        commitBtn.disabled = true;
+        commitBtn.textContent = "寫入中...";
+        commitParsedProject(draft)
+          .then((createdProj) => {
+            commitBtn.textContent = "已寫入案件表";
+            appendBotBubble(
+              `已完成建案「${esc(createdProj["案件名稱"])}」（${esc(createdProj["Project_ID"])}），共寫入 ${draft.items.length} 筆設計細項。`,
+              `<div class="msg-actions"><button class="btn btn-sm" type="button" data-assist-open-proj="${esc(createdProj["Project_ID"])}">開啟案件詳情</button></div>`
+            );
+          })
+          .catch((err) => {
+            commitBtn.disabled = false;
+            commitBtn.textContent = "確認寫入案件表";
+            showToast("寫入失敗：" + err.message, "error");
+          });
+      }
+    }
+  });
+}
+
+// ==================== 簡易操作說明面板 ====================
+
+function closeHelpPopover() {
+  const el = $("helpPopover");
+  if (el) el.classList.remove("open");
+}
+
+// ==================== 極簡語音輸入引擎（Web Speech API zh-TW） ====================
+
+let activeRecognition = null;
+let activeMicButton = null;
+
+function initSpeechRecognition() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return; // 不支援時維持隱藏
+  ["searchMicBtn", "notesMicBtn", "assistantMicBtn"].forEach((id) => {
+    const el = $(id);
+    if (el) el.classList.add("supported");
+  });
+  const sw = $("searchWrap");
+  if (sw) sw.classList.add("has-mic");
+}
+
+function stopActiveMic() {
+  if (activeRecognition) {
+    try {
+      activeRecognition.stop();
+    } catch (e) {}
+    activeRecognition = null;
+  }
+  if (activeMicButton) {
+    activeMicButton.classList.remove("listening");
+    activeMicButton = null;
+  }
+}
+
+function toggleVoiceMic(btnEl, onResult) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return showToast("目前瀏覽器不支援語音輸入", "warning");
+
+  if (activeMicButton === btnEl) {
+    stopActiveMic();
+    return;
+  }
+  stopActiveMic();
+
+  const rec = new SR();
+  rec.lang = "zh-TW";
+  rec.interimResults = false;
+  rec.continuous = false;
+  activeRecognition = rec;
+  activeMicButton = btnEl;
+  btnEl.classList.add("listening");
+
+  rec.onresult = (event) => {
+    const transcript =
+      (event.results && event.results[0] && event.results[0][0] && event.results[0][0].transcript) || "";
+    if (transcript.trim()) onResult(transcript.trim());
+  };
+  rec.onerror = (ev) => {
+    if (ev.error !== "aborted") showToast("語音辨識未成功，請再試一次", "warning", 2200);
+    stopActiveMic();
+  };
+  rec.onend = () => stopActiveMic();
+
+  try {
+    rec.start();
+  } catch (e) {
+    stopActiveMic();
+  }
+}
+
+// ==================== Gemini 清單 / JSON 智慧解析與批次建案 ====================
+
+let currentImportDraft = null;
+
+function normalizeFlexDate(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const full = s.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (full) {
+    return `${full[1]}-${String(full[2]).padStart(2, "0")}-${String(full[3]).padStart(2, "0")}`;
+  }
+  const md = s.match(/^(\d{1,2})[-/.](\d{1,2})$/);
+  if (md) {
+    const y = new Date().getFullYear();
+    return `${y}-${String(md[1]).padStart(2, "0")}-${String(md[2]).padStart(2, "0")}`;
+  }
+  return "";
+}
+
+function detectDeliveryFlags(text) {
+  const s = String(text || "");
+  const printRe = /印|印刷|輸出|海報|立牌|背板|DM|手冊|信封|貼紙|旗|桌牌|集點卡|壓克力|展架|地貼/i;
+  const fileRe = /交檔|給檔|電子|PPT|AI|PDF|線上|完稿|圖檔|主視覺|社群|banner/i;
+  return {
+    needFile: fileRe.test(s),
+    needPrint: printRe.test(s),
+  };
+}
+
+function parseImportText(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) return null;
+
+  // 1. 優先嘗試 JSON 解析（含去除 Markdown ```json 圍欄）
+  const jsonClean = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  if (jsonClean.startsWith("{") || jsonClean.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(jsonClean);
+      const obj = Array.isArray(parsed) ? { 案件名稱: "匯入案件", items: parsed } : parsed;
+      const rawItems = Array.isArray(obj.items || obj.細項 || obj.製作物) ? obj.items || obj.細項 || obj.製作物 : [];
+      const items = rawItems
+        .map((it) => {
+          const name = String(it["細項名稱"] || it.name || it.item || it["名稱"] || "").trim();
+          if (!name) return null;
+          const qty = it["數量"] ?? it.qty ?? "";
+          const unit = it["單價"] ?? it.unitPrice ?? it.price ?? "";
+          const cost = it["內部估計費用"] ?? it.cost ?? it.total ?? (qty !== "" && unit !== "" ? Number(qty) * Number(unit) : "");
+          const notes = String(it["規格與備註"] || it.notes || it["備註"] || "").trim();
+          const flags = detectDeliveryFlags(`${name} ${notes}`);
+          return {
+            所屬分區: String(it["所屬分區"] || it.zone || it["分區"] || "").trim(),
+            細項名稱: name,
+            數量: qty,
+            單價: unit,
+            內部估計費用: cost,
+            規格與備註: notes,
+            需給檔: it["需給檔"] !== undefined ? !!it["需給檔"] : flags.needFile,
+            需印刷: it["需印刷"] !== undefined ? !!it["需印刷"] : flags.needPrint,
+          };
+        })
+        .filter(Boolean);
+
+      const estSum = items.reduce((a, x) => a + (num(x["內部估計費用"]) || num(x["數量"]) * num(x["單價"])), 0);
+      return {
+        案件名稱: String(obj["案件名稱"] || obj["案件"] || obj.title || obj.project || "新匯入案件").trim(),
+        窗口名稱: String(obj["窗口名稱"] || obj["窗口"] || obj.contact || "").trim(),
+        公司抬頭: String(obj["公司抬頭"] || obj["公司"] || obj["單位"] || obj.company || "").trim(),
+        交期: normalizeFlexDate(obj["交期"] || obj["預計死線"] || obj.deadline || obj.dueDate || ""),
+        實際對外報價: obj["實際對外報價"] ?? obj["報價"] ?? obj.quote ?? (estSum || ""),
+        客戶討論備註: String(obj["客戶討論備註"] || obj["備註"] || obj.notes || "").trim(),
+        items,
+      };
+    } catch (e) {
+      // 若不是合法 JSON，往下走純文字條列解析
+    }
+  }
+
+  // 2. 純文字 / Gemini Markdown 清單解析
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const draft = {
+    案件名稱: "",
+    窗口名稱: "",
+    公司抬頭: "",
+    交期: "",
+    實際對外報價: "",
+    客戶討論備註: "",
+    items: [],
+  };
+
+  let curZone = "";
+
+  lines.forEach((line) => {
+    const clean = line.replace(/\*\*/g, "").trim();
+
+    // 專案欄位鍵值
+    const metaMatch = clean.match(/^(案件名稱|案件|案名|專案名稱|專案|窗口名稱|窗口|公司抬頭|公司|單位|客戶|預計交期|交期|預計死線|死線|截止日?|實際對外報價|對外報價|總報價|報價|預算|備註|說明)\s*[:：]\s*(.+)$/);
+    if (metaMatch) {
+      const k = metaMatch[1];
+      const v = metaMatch[2].trim();
+      if (/案件|案名|專案/.test(k)) draft["案件名稱"] = v;
+      else if (/窗口/.test(k)) draft["窗口名稱"] = v;
+      else if (/公司|單位|客戶/.test(k)) draft["公司抬頭"] = v;
+      else if (/交期|死線|截止/.test(k)) draft["交期"] = normalizeFlexDate(v) || v;
+      else if (/報價|預算/.test(k)) draft["實際對外報價"] = Number(v.replace(/[^\d.]/g, "")) || "";
+      else if (/備註|說明/.test(k)) draft["客戶討論備註"] = draft["客戶討論備註"] ? `${draft["客戶討論備註"]}\n${v}` : v;
+      return;
+    }
+
+    // Markdown 一級標題視為案名
+    if (/^#\s+/.test(clean) && !draft["案件名稱"]) {
+      draft["案件名稱"] = clean.replace(/^#+\s+/, "").trim();
+      return;
+    }
+
+    // 第二層分區標題：【A 主舞台區】 / ## D 沉浸空間 / [分區]
+    const bracketZone = clean.match(/^[【\[]([^】\]]+)[】\]]$/);
+    if (bracketZone) {
+      curZone = bracketZone[1].trim();
+      return;
+    }
+    if (/^#{2,4}\s+/.test(clean)) {
+      curZone = clean.replace(/^#+\s+/, "").trim();
+      return;
+    }
+    if (/^([A-Z]\s*[^\d$＄：:]+)[:：]$/.test(clean)) {
+      curZone = clean.replace(/[:：]$/, "").trim();
+      return;
+    }
+
+    // 細項條列（- / * / • / 1. / 1、）
+    const bulletMatch = clean.match(/^(?:[-*•・]|(?:\d+[.、]))\s*(.+)$/);
+    if (bulletMatch) {
+      let body = bulletMatch[1].trim();
+      let notes = "";
+
+      // 括號內容當規格備註
+      const parenMatch = body.match(/[（(]([^）)]+)[）)]/);
+      if (parenMatch) {
+        notes = parenMatch[1].trim();
+        body = body.replace(parenMatch[0], " ").trim();
+      }
+
+      // 擷取數量（x3 / *3 / ×3）
+      let qty = "";
+      const qtyMatch = body.match(/[xX×*]\s*(\d+(?:\.\d+)?)/);
+      if (qtyMatch) {
+        qty = Number(qtyMatch[1]);
+        body = body.replace(qtyMatch[0], " ").trim();
+      }
+
+      // 擷取金額（$3,000 / NT$3000 / 3000元）
+      let price = "";
+      const priceMatch = body.match(/(?:NT\$|NT|\$|＄)\s*([\d,]+(?:\.\d+)?)|([\d,]+)\s*元/i);
+      if (priceMatch) {
+        const rawP = (priceMatch[1] || priceMatch[2] || "").replace(/,/g, "");
+        price = Number(rawP) || "";
+        body = body.replace(priceMatch[0], " ").trim();
+      }
+
+      const name = body.replace(/\s+/g, " ").replace(/[｜|—\-]+$/, "").trim();
+      if (!name) return;
+
+      const unitPrice = price;
+      const totalCost = qty !== "" && unitPrice !== "" ? qty * unitPrice : unitPrice;
+      const flags = detectDeliveryFlags(`${name} ${notes}`);
+
+      draft.items.push({
+        所屬分區: curZone,
+        細項名稱: name,
+        數量: qty !== "" ? qty : price !== "" ? 1 : "",
+        單價: unitPrice,
+        內部估計費用: totalCost,
+        規格與備註: notes,
+        需給檔: flags.needFile,
+        需印刷: flags.needPrint,
+      });
+      return;
+    }
+
+    // 第一行純文字若還沒有案名則當案名
+    if (!draft["案件名稱"]) {
+      draft["案件名稱"] = clean;
+    }
+  });
+
+  if (!draft["案件名稱"] && draft.items.length) {
+    draft["案件名稱"] = "未命名匯入案件";
+  }
+  if (!draft["實際對外報價"] && draft.items.length) {
+    const sum = draft.items.reduce((a, x) => a + num(x["內部估計費用"]), 0);
+    if (sum > 0) draft["實際對外報價"] = sum;
+  }
+  return draft["案件名稱"] ? draft : null;
+}
+
+function renderImportPreview() {
+  const box = $("importPreviewBox");
+  const raw = $("importRawInput").value;
+  currentImportDraft = parseImportText(raw);
+
+  if (!currentImportDraft) {
+    box.innerHTML = `<div class="empty-state" style="padding:48px 12px;">貼上清單後將即時顯示解析結果</div>`;
+    return;
+  }
+
+  const d = currentImportDraft;
+  const itemSum = d.items.reduce((a, x) => a + num(x["內部估計費用"]), 0);
+
+  const itemsHtml = d.items.length
+    ? `<table class="data-table" style="margin-top:10px;">
+         <thead>
+           <tr>
+             <th>分區 / 品項</th>
+             <th style="text-align:right;">金額</th>
+             <th style="text-align:center;">交檔</th>
+             <th style="text-align:center;">印刷</th>
+           </tr>
+         </thead>
+         <tbody>
+           ${d.items
+             .map(
+               (it, idx) => `
+                 <tr>
+                   <td>
+                     <div style="font-weight:500;">${esc(it["細項名稱"])}</div>
+                     <div style="font-size:11px;color:var(--ink-secondary);">${esc([it["所屬分區"], it["規格與備註"]].filter(Boolean).join(" · "))}</div>
+                   </td>
+                   <td class="num" style="text-align:right;">${it["內部估計費用"] !== "" ? fmtMoney(it["內部估計費用"]) : "—"}</td>
+                   <td style="text-align:center;"><input type="checkbox" data-imp-flag="${idx}" data-imp-key="需給檔" ${it["需給檔"] ? "checked" : ""} style="accent-color:var(--ink-primary);"/></td>
+                   <td style="text-align:center;"><input type="checkbox" data-imp-flag="${idx}" data-imp-key="需印刷" ${it["需印刷"] ? "checked" : ""} style="accent-color:var(--ink-primary);"/></td>
+                 </tr>
+               `
+             )
+             .join("")}
+         </tbody>
+       </table>`
+    : `<div style="margin-top:10px;font-size:12px;color:var(--ink-secondary);">未解析出細項（將建立為單件案）</div>`;
+
+  box.innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
+      <div><span style="color:var(--ink-secondary);">案名：</span><strong>${esc(d["案件名稱"])}</strong></div>
+      <div><span style="color:var(--ink-secondary);">交期：</span><span class="num">${esc(d["交期"] || "未填")}</span></div>
+      <div><span style="color:var(--ink-secondary);">窗口：</span>${esc(d["窗口名稱"] || "—")}</div>
+      <div><span style="color:var(--ink-secondary);">單位：</span>${esc(d["公司抬頭"] || "—")}</div>
+      <div><span style="color:var(--ink-secondary);">報價：</span><span class="num">${fmtMoney(d["實際對外報價"], true)}</span></div>
+      <div><span style="color:var(--ink-secondary);">細項加總：</span><span class="num">${fmtMoney(itemSum)}（${d.items.length} 筆）</span></div>
+    </div>
+    ${itemsHtml}
+  `;
+
+  box.querySelectorAll("[data-imp-flag]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const i = Number(cb.dataset.impFlag);
+      const k = cb.dataset.impKey;
+      if (currentImportDraft && currentImportDraft.items[i]) {
+        currentImportDraft.items[i][k] = cb.checked;
+      }
+    });
+  });
+}
+
+async function commitParsedProject(draft) {
+  if (!draft || !draft["案件名稱"]) throw new Error("請確認至少包含案件名稱");
+
+  const projRes = await apiPost("createProject", {
+    案件名稱: draft["案件名稱"],
+    窗口名稱: draft["窗口名稱"] || "",
+    公司抬頭: draft["公司抬頭"] || "",
+    案件進度: "進行中",
+    實際對外報價: draft["實際對外報價"] || "",
+    接案日期: todayYMD(),
+    預計死線: draft["交期"] || "",
+    客戶討論備註: draft["客戶討論備註"] || "",
+  });
+
+  const createdProj = projRes.data;
+  const pid = createdProj["Project_ID"];
+
+  for (let i = 0; i < draft.items.length; i++) {
+    const it = draft.items[i];
+    await apiPost("createItem", {
+      Project_ID: pid,
+      所屬分區: it["所屬分區"] || "",
+      細項名稱: it["細項名稱"],
+      數量: it["數量"],
+      單價: it["單價"],
+      內部估計費用: it["內部估計費用"],
+      規格與備註: it["規格與備註"] || "",
+      是否完成: false,
+      需給檔: !!it["需給檔"],
+      已給檔: false,
+      需印刷: !!it["需印刷"],
+      已印刷: false,
+      recalcEstimate: i === draft.items.length - 1,
+    });
+  }
+
+  await loadAllData();
+  return createdProj;
+}
+
+async function handleCommitImportModal() {
+  if (!currentImportDraft) return showToast("請先貼上專案清單", "warning");
+  const btn = $("importCommitBtn");
+  btn.disabled = true;
+  btn.textContent = "寫入中...";
+  try {
+    const created = await commitParsedProject(currentImportDraft);
+    closeModal("importModal");
+    $("importRawInput").value = "";
+    currentImportDraft = null;
+    showToast(`已建立「${created["案件名稱"]}」`, "success");
+    openDrawer(created["Project_ID"]);
+  } catch (err) {
+    showToast("匯入失敗：" + err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "確認寫入案件表";
+  }
+}
+
+// ==================== 零成本本地「AI 業務助理」對話引擎 ====================
+
+const assistantStore = {
+  seq: 1,
+  drafts: new Map(),
+  copyTexts: new Map(),
+  invoiceSets: new Map(),
+};
+
+function openAssistant() {
+  $("assistantDrawer").classList.add("open");
+  $("assistantDrawer").setAttribute("aria-hidden", "false");
+  if (!$("assistantMessages").children.length) initAssistantWelcome();
+  setTimeout(() => $("assistantInput").focus(), 180);
+}
+
+function closeAssistant() {
+  $("assistantDrawer").classList.remove("open");
+  $("assistantDrawer").setAttribute("aria-hidden", "true");
+}
+
+function toggleAssistant() {
+  if ($("assistantDrawer").classList.contains("open")) closeAssistant();
+  else openAssistant();
+}
+
+function initAssistantWelcome() {
+  appendBotBubble(
+    "您好，我是內建業務助理（直接檢索本機已載入的案件與單價資料庫，零外部費用）。\n您可以點上方快捷鍵，或直接詢問：\n• 永日還有多少沒收\n• 本週交期 / 待印刷 / 待交檔\n• 背板單價 / 海報報價\n• 永日請款文字\n• 直接貼上 Gemini 清單一鍵建案"
+  );
+}
+
+function appendUserBubble(text) {
+  const wrap = $("assistantMessages");
+  const row = document.createElement("div");
+  row.className = "msg-row user";
+  row.innerHTML = `<div class="msg-bubble">${esc(text)}</div>`;
+  wrap.appendChild(row);
+  wrap.scrollTop = wrap.scrollHeight;
+}
+
+function appendBotBubble(text, extraHtml = "") {
+  const wrap = $("assistantMessages");
+  const row = document.createElement("div");
+  row.className = "msg-row bot";
+  row.innerHTML = `<div class="msg-bubble">${esc(text)}${extraHtml}</div>`;
+  wrap.appendChild(row);
+  wrap.scrollTop = wrap.scrollHeight;
+}
+
+function handoffProjectsToInvoice(pids) {
+  const targets = state.projects.filter((p) => pids.includes(p["Project_ID"]));
+  if (!targets.length) return;
+  state.invSelectedIds = new Set(pids);
+  state.invMergeByProject = targets.length > 1;
+  state.invPaginate = false;
+  state.invPage = 1;
+
+  const f = targets[0];
+  const cObj = state.clients.find((c) => c["窗口名稱"] === f["窗口名稱"]);
+  $("invCompany").value = (cObj && cObj["公司抬頭"]) || f["公司抬頭"] || f["窗口名稱"] || "";
+  $("invDefaultRemark").value = f["公司抬頭"] || (cObj && cObj["備註簡稱"]) || f["窗口名稱"] || "";
+  $("invDocTitle").value = targets.length === 1 ? f["案件名稱"] : `${$("invCompany").value || "合併"}請款單`;
+
+  switchView("invoices");
+  renderInvoiceChecklist();
+  renderInvoiceCanvas();
+  showToast(`已帶入 ${targets.length} 筆案件至請款單`, "success");
+}
+
+function findMentionedClientOrUnit(text) {
+  const names = new Set();
+  state.clients.forEach((c) => {
+    if (c["窗口名稱"]) names.add(c["窗口名稱"]);
+    if (c["公司抬頭"]) names.add(c["公司抬頭"]);
+  });
+  state.projects.forEach((p) => {
+    if (p["窗口名稱"]) names.add(p["窗口名稱"]);
+    if (p["公司抬頭"]) names.add(p["公司抬頭"]);
+  });
+  // 最長優先比對，避免短詞誤判
+  const sorted = Array.from(names).sort((a, b) => b.length - a.length);
+  return sorted.find((n) => n && text.includes(n)) || "";
+}
+
+function sendAssistantInput() {
+  const inp = $("assistantInput");
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = "";
+  handleAssistantQuery(text);
+}
+
+function handleAssistantQuery(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) return;
+  appendUserBubble(text);
+
+  // 1. 偵測是否直接貼入多行清單或 JSON 建案
+  const isMultiLineList =
+    text.startsWith("{") ||
+    text.startsWith("[") ||
+    (text.includes("\n") && /(?:^|\n)\s*(?:案件|案名|交期|[-*•]|\d+[.、]|【)/m.test(text));
+  if (isMultiLineList) {
+    const parsed = parseImportText(text);
+    if (parsed && (parsed.items.length > 0 || parsed["交期"] || parsed["實際對外報價"])) {
+      const id = `draft_${assistantStore.seq++}`;
+      assistantStore.drafts.set(id, parsed);
+      const sum = parsed.items.reduce((a, x) => a + num(x["內部估計費用"]), 0);
+      const itemsHtml = parsed.items.length
+        ? `<ul class="msg-list">${parsed.items
+            .map(
+              (it) =>
+                `<li><span>${esc(it["所屬分區"] ? `${it["所屬分區"]}｜${it["細項名稱"]}` : it["細項名稱"])}</span><span class="num">${it["內部估計費用"] !== "" ? fmtMoney(it["內部估計費用"]) : "—"}</span></li>`
+            )
+            .join("")}</ul>`
+        : "";
+      const actionHtml = `<div class="msg-actions"><button class="btn btn-primary btn-sm" type="button" data-assist-commit-id="${id}">確認寫入案件表</button></div>`;
+      appendBotBubble(
+        `已解析出專案「${parsed["案件名稱"]}」\n窗口／單位：${[parsed["窗口名稱"], parsed["公司抬頭"]].filter(Boolean).join(" / ") || "未填"}\n交期：${parsed["交期"] || "未填"}｜報價：${fmtMoney(parsed["實際對外報價"], true)}｜細項：${parsed.items.length} 筆（合計 ${fmtMoney(sum)}）`,
+        itemsHtml + actionHtml
+      );
+      return;
+    }
+  }
+
+  const mentionedClient = findMentionedClientOrUnit(text);
+
+  // 2. 生成 LINE 請款文字 / 對帳單
+  if (/請款文字|對帳單|對帳文字|line/i.test(text)) {
+    if (!mentionedClient) {
+      const clientsWithUnpaid = Array.from(
+        new Set(
+          state.projects
+            .filter((p) => computePayInfo(p).balance > 0)
+            .map((p) => p["窗口名稱"] || p["公司抬頭"])
+            .filter(Boolean)
+        )
+      );
+      if (!clientsWithUnpaid.length) {
+        appendBotBubble("目前所有案件皆已收款結清，沒有需要生成對帳單的客戶。");
+        return;
+      }
+      const chips = `<div class="msg-actions">${clientsWithUnpaid
+        .map((c) => `<button class="btn btn-sm" type="button" data-assist-line-client="${esc(c)}">${esc(c)} 對帳文字</button>`)
+        .join("")}</div>`;
+      appendBotBubble("請點選要生成 LINE 請款對帳文字的窗口或單位：", chips);
+      return;
+    }
+
+    const unpaid = state.projects.filter(
+      (p) => (p["窗口名稱"] === mentionedClient || p["公司抬頭"] === mentionedClient) && computePayInfo(p).balance > 0
+    );
+    if (!unpaid.length) {
+      appendBotBubble(`「${mentionedClient}」目前沒有未收款案件，帳務已全數結清。`);
+      return;
+    }
+
+    let total = 0;
+    const lines = unpaid.map((p, i) => {
+      const q = num(p["實際對外報價"]);
+      const paid = num(p["已收款項"]);
+      const bal = Math.max(0, q - paid);
+      total += bal;
+      return `${i + 1}. ${p["案件名稱"]}${p["公司抬頭"] && p["公司抬頭"] !== mentionedClient ? `（${p["公司抬頭"]}）` : ""}：${fmtMoney(bal)}${paid > 0 ? `（報價 ${fmtPlain(q)}，已收 ${fmtPlain(paid)}）` : ""}`;
+    });
+    const copyText = [
+      `${mentionedClient} 您好，提供近期設計案件對帳明細如下：`,
+      "",
+      ...lines,
+      "",
+      `待收合計：${fmtMoney(total)}`,
+      "再麻煩協助確認，謝謝您。",
+      "— 宅在家 × 企劃設計 MARCOM & DESIGN",
+    ].join("\n");
+
+    const cid = `copy_${assistantStore.seq++}`;
+    assistantStore.copyTexts.set(cid, copyText);
+    const invId = `inv_${assistantStore.seq++}`;
+    assistantStore.invoiceSets.set(invId, unpaid.map((p) => p["Project_ID"]));
+
+    appendBotBubble(
+      `已為「${mentionedClient}」組裝商務對帳文案（共 ${unpaid.length} 件，待收 ${fmtMoney(total)}）：`,
+      `<div class="msg-quote-box">${esc(copyText)}</div><div class="msg-actions"><button class="btn btn-primary btn-sm" type="button" data-assist-copy-id="${cid}">一鍵複製</button><button class="btn btn-sm" type="button" data-assist-inv-id="${invId}">一鍵開立請款單</button></div>`
+    );
+    return;
+  }
+
+  // 3. 查詢未收款 / 帳務
+  if (/未收|沒收|還沒收|欠款|餘額|帳款|帳務|請款/.test(text)) {
+    const unpaid = state.projects.filter((p) => {
+      if (computePayInfo(p).balance <= 0) return false;
+      if (mentionedClient) {
+        return p["窗口名稱"] === mentionedClient || p["公司抬頭"] === mentionedClient;
+      }
+      return true;
+    });
+
+    if (!unpaid.length) {
+      appendBotBubble(mentionedClient ? `「${mentionedClient}」目前沒有未收款案件。` : "目前沒有未收款案件，全部帳務已結清。");
+      return;
+    }
+
+    const total = unpaid.reduce((a, p) => a + computePayInfo(p).balance, 0);
+    const invId = `inv_${assistantStore.seq++}`;
+    assistantStore.invoiceSets.set(invId, unpaid.map((p) => p["Project_ID"]));
+
+    const listHtml = `<ul class="msg-list">${unpaid
+      .map((p) => {
+        const bal = computePayInfo(p).balance;
+        return `<li><button class="msg-link" type="button" data-assist-open-proj="${esc(p["Project_ID"])}">${esc(p["案件名稱"])}</button><span class="num">${fmtMoney(bal)}</span></li>`;
+      })
+      .join("")}</ul>`;
+    const actionsHtml = `<div class="msg-actions"><button class="btn btn-primary btn-sm" type="button" data-assist-inv-id="${invId}">一鍵開立請款單</button>${
+      mentionedClient ? `<button class="btn btn-sm" type="button" data-assist-line-client="${esc(mentionedClient)}">生成對帳文字</button>` : ""
+    }</div>`;
+
+    appendBotBubble(
+      `${mentionedClient ? `「${mentionedClient}」` : "全站"}共有 ${unpaid.length} 件未收款案件，合計未收餘額 ${fmtMoney(total)}：`,
+      listHtml + actionsHtml
+    );
+    return;
+  }
+
+  // 4. 查詢交期 / 待印刷 / 待交檔
+  if (/交期|本週|急件|待印刷|待交檔|印刷|交檔|死線/.test(text)) {
+    const closedSet = new Set(state.statuses.filter((s) => s["自動補填結案日"]).map((s) => s["進度名稱"]));
+
+    if (/待印刷|印刷/.test(text) || /待交檔|交檔/.test(text)) {
+      const checkPrint = /印刷/.test(text);
+      const label = checkPrint ? "待印刷" : "待交檔";
+      const keyNeed = checkPrint ? "需印刷" : "需給檔";
+      const keyDone = checkPrint ? "已印刷" : "已給檔";
+
+      const pMap = new Map(state.projects.map((p) => [p["Project_ID"], p]));
+      const pendingItems = state.items.filter((it) => {
+        const p = pMap.get(it["Project_ID"]);
+        const isClosed = p ? closedSet.has(p["案件進度"]) : false;
+        return (it[keyNeed] && !it[keyDone]) || (!isClosed && !it[keyDone]);
+      });
+
+      if (!pendingItems.length) {
+        appendBotBubble(`目前沒有${label}的製作物細項。`);
+        return;
+      }
+
+      const shown = pendingItems.slice(0, 14);
+      const listHtml = `<ul class="msg-list">${shown
+        .map((it) => {
+          const p = pMap.get(it["Project_ID"]);
+          return `<li><button class="msg-link" type="button" data-assist-open-proj="${esc(it["Project_ID"])}">${esc(p ? p["案件名稱"] : "")}｜${esc(it["細項名稱"])}</button><span style="color:var(--ink-secondary);">${esc(it["所屬分區"] || label)}</span></li>`;
+        })
+        .join("")}</ul>`;
+      appendBotBubble(
+        `共有 ${pendingItems.length} 筆${label}細項${pendingItems.length > shown.length ? `（先顯示前 ${shown.length} 筆）` : ""}：`,
+        listHtml
+      );
+      return;
+    }
+
+    // 查詢近期交期案件
+    const active = state.projects
+      .filter((p) => !closedSet.has(p["案件進度"]))
+      .sort((a, b) => (a["預計死線"] || "9999-99-99").localeCompare(b["預計死線"] || "9999-99-99"));
+
+    if (!active.length) {
+      appendBotBubble("目前沒有進行中的案件交期。");
+      return;
+    }
+
+    const listHtml = `<ul class="msg-list">${active
+      .map((p) => {
+        const pItems = getProjectItems(p["Project_ID"]);
+        const undone = pItems.filter((it) => !it["是否完成"]).length;
+        return `<li><button class="msg-link" type="button" data-assist-open-proj="${esc(p["Project_ID"])}">${esc(p["案件名稱"])}</button><span class="num">${esc(p["預計死線"] || "未排期")} · 未完 ${undone}</span></li>`;
+      })
+      .join("")}</ul>`;
+    appendBotBubble(`目前進行中案件共 ${active.length} 件（依交期由近到遠排序）：`, listHtml);
+    return;
+  }
+
+  // 5. 查詢歷史報價單價
+  if (/單價|報價|行情|估價|查歷史/.test(text)) {
+    const kw = text
+      .replace(/查歷史|歷史|單價|報價|行情|估價|多少錢|多少|請問|幫我查|的/g, "")
+      .trim();
+
+    if (!kw) {
+      const samples = ["主視覺", "海報", "背板", "立牌", "手冊", "信封", "插畫", "桌牌"];
+      const chips = `<div class="msg-actions">${samples
+        .map((s) => `<button class="btn btn-sm" type="button" data-assist-price-kw="${s}">${s}</button>`)
+        .join("")}</div>`;
+      appendBotBubble("請輸入品項關鍵字（例如「背板單價」），或直接點選常見設計品項查詢歷史價格：", chips);
+      return;
+    }
+
+    const kwLow = kw.toLowerCase();
+    const pMap = new Map(state.projects.map((p) => [p["Project_ID"], p]));
+    const matched = state.items.filter((it) =>
+      `${it["細項名稱"]} ${it["所屬分區"]} ${it["規格與備註"]}`.toLowerCase().includes(kwLow)
+    );
+
+    if (!matched.length) {
+      appendBotBubble(`歷史細項庫中找不到包含「${kw}」的紀錄，建議換個較短的關鍵字（如海報、立牌、手冊）。`);
+      return;
+    }
+
+    const prices = matched
+      .map((it) => num(it["內部估計費用"]) || num(it["數量"]) * num(it["單價"]))
+      .filter((v) => v > 0);
+    const avg = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0;
+    const statsLine = prices.length
+      ? `最低 ${fmtMoney(Math.min(...prices))}｜最高 ${fmtMoney(Math.max(...prices))}｜平均 ${fmtMoney(avg)}`
+      : "尚無金額紀錄";
+
+    const listHtml = `<ul class="msg-list">${matched
+      .slice(0, 12)
+      .map((it) => {
+        const p = pMap.get(it["Project_ID"]);
+        const c = num(it["內部估計費用"]) || num(it["數量"]) * num(it["單價"]);
+        return `<li><button class="msg-link" type="button" data-assist-open-proj="${esc(it["Project_ID"])}">${esc(it["細項名稱"])}（${esc(p ? p["案件名稱"] : "")}）</button><span class="num">${c ? fmtMoney(c) : "—"}</span></li>`;
+      })
+      .join("")}</ul>`;
+
+    appendBotBubble(`「${kw}」共找到 ${matched.length} 筆歷史紀錄：\n${statsLine}`, listHtml);
+    return;
+  }
+
+  // 6. 泛用關鍵字智慧檢索（直接搜客戶、案名或品項）
+  const low = text.toLowerCase();
+  const matchedProjs = state.projects.filter((p) =>
+    `${p["案件名稱"]} ${p["窗口名稱"]} ${p["公司抬頭"]} ${p["客戶討論備註"]}`.toLowerCase().includes(low)
+  );
+  if (matchedProjs.length) {
+    const listHtml = `<ul class="msg-list">${matchedProjs
+      .slice(0, 10)
+      .map((p) => {
+        const pay = computePayInfo(p);
+        return `<li><button class="msg-link" type="button" data-assist-open-proj="${esc(p["Project_ID"])}">${esc(p["案件名稱"])}</button><span class="num">${fmtMoney(p["實際對外報價"], true)} · ${esc(pay.label)}</span></li>`;
+      })
+      .join("")}</ul>`;
+    appendBotBubble(`找到 ${matchedProjs.length} 件與「${text}」相關的案件：`, listHtml);
+    return;
+  }
+
+  appendBotBubble(
+    `找不到與「${text}」直接相符的資料。您可以試試：\n• 查未收款\n• 本週交期 / 待印刷 / 待交檔\n• 海報單價\n• 永日請款文字`
+  );
 }
 
 async function bootstrap() {
   applyTheme(state.theme);
   renderBrandLogos();
   probeLocalLogoFile();
+  initSpeechRecognition();
 
   $("prefCalColorSelect").value = state.calColor;
   $("loginApiUrl").value = state.apiUrl;
