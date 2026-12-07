@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261207c" />
 </head>
 <body>
 
@@ -131,6 +131,10 @@
           <svg class="ico ico-16" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
           <span>偏好設定</span>
         </button>
+        <button id="sidebarAssistantBtn" class="nav-btn" type="button">
+          <svg class="ico ico-16" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>業務助理</span>
+        </button>
       </nav>
 
       <div class="sidebar-divider"></div>
@@ -146,6 +150,10 @@
           <span class="dot-6" style="background:var(--st-done);"></span>
           <span id="sidebarSyncText" class="num">連線中</span>
         </div>
+        <button id="sidebarImportBtn" class="btn" type="button" style="width:100%;">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          <span>匯入建案</span>
+        </button>
         <button id="sidebarNewProjectBtn" class="btn btn-primary" type="button" style="width:100%;">
           <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span>新增案件</span>
@@ -246,19 +254,21 @@
         </div>
 
         <!-- 案件網格列表 -->
-        <div id="projectsListFrame" class="grid-frame">
-          <div class="proj-table-head">
-            <span></span>
-            <span>案件名稱</span>
-            <span>窗口 / 單位</span>
-            <span>進度</span>
-            <span style="text-align:right;">報價</span>
-            <span style="text-align:right;">實收</span>
-            <span>帳務</span>
-            <span>交期</span>
-            <span></span>
+        <div id="projectsListFrame" class="grid-frame proj-list-scroll">
+          <div class="proj-list-inner">
+            <div class="proj-table-head">
+              <span></span>
+              <span>案件名稱</span>
+              <span>窗口 / 單位</span>
+              <span>進度</span>
+              <span style="text-align:right;"><button class="col-sort-btn" type="button" data-col-sort="quote_desc">報價</button></span>
+              <span style="text-align:right;"><button class="col-sort-btn" type="button" data-col-sort="unpaid_desc">實收</button></span>
+              <span>帳務</span>
+              <span><button class="col-sort-btn" type="button" data-col-sort="deadline">交期</button></span>
+              <span></span>
+            </div>
+            <div id="projectsListBody"></div>
           </div>
-          <div id="projectsListBody"></div>
         </div>
 
         <!-- 看板視圖 -->
@@ -327,7 +337,13 @@
             <div id="reportClientRankChart"></div>
           </div>
           <div class="chart-box">
-            <h3>月度接案趨勢</h3>
+            <div class="chart-box-head">
+              <h3>月度接案趨勢</h3>
+              <div class="chart-legend">
+                <span class="chart-legend-item"><span class="chart-legend-swatch" style="background:var(--border-strong);"></span><span>報價</span></span>
+                <span class="chart-legend-item"><span class="chart-legend-swatch" style="background:var(--ink-primary);"></span><span>實收</span></span>
+              </div>
+            </div>
             <div id="reportMonthlyTrendChart" style="overflow-x:auto;"></div>
           </div>
         </div>
@@ -444,9 +460,10 @@
           <div>
             <div class="inv-stage">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-                <div style="display:flex;align-items:center;gap:8px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <span style="font-size:13px;font-weight:500;">橫式請款單預覽</span>
                   <span id="invRowCountPill" class="pay-tag num">0 / 8</span>
+                  <span id="invRocPreview" class="inv-roc-pill num"></span>
                 </div>
                 <div id="invPaginationBar" style="display:none;align-items:center;gap:6px;">
                   <button id="invPrevPageBtn" class="btn btn-sm" type="button">上頁</button>
@@ -454,9 +471,11 @@
                   <button id="invNextPageBtn" class="btn btn-sm" type="button">下頁</button>
                 </div>
               </div>
-              <div id="invCanvasWrapper" class="inv-canvas-box">
-                <canvas id="invoiceCanvas" width="1600" height="1131"></canvas>
-                <div id="calibOverlay" class="calib-overlay"></div>
+              <div class="inv-canvas-mat">
+                <div id="invCanvasWrapper" class="inv-canvas-box">
+                  <canvas id="invoiceCanvas" width="1600" height="1131"></canvas>
+                  <div id="calibOverlay" class="calib-overlay"></div>
+                </div>
               </div>
             </div>
 
@@ -746,7 +765,10 @@
               <input id="dQuote" class="input num" type="number" />
             </div>
             <div class="form-group">
-              <label for="dPaid">已收款項</label>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+                <label for="dPaid" style="margin:0;">已收款項</label>
+                <button id="drawerFullPaidBtn" class="btn btn-ghost btn-sm" type="button" style="padding:1px 6px;font-size:11px;">全額入帳</button>
+              </div>
               <input id="dPaid" class="input num" type="number" />
             </div>
           </div>
@@ -1089,6 +1111,6 @@
   <datalist id="zoneNamesList"></datalist>
   <div id="toastStack" class="toast-stack"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=20261207c"></script>
 </body>
 </html>

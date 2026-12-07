@@ -17,14 +17,15 @@ const KEYS = {
   INV_CALIB: "marcom_invoice_calib_v1",
   LOGO_SRC: "marcom_brand_logo_src",
   LOGO_INVERT: "marcom_brand_logo_invert",
+  SORT_BY: "marcom_sort_by",
 };
 
 const TECH_STATUS_COLORS = {
-  進行中: "#3B82F6",
-  已結案: "#10B981",
-  請款中: "#F59E0B",
+  進行中: "#5B7A8C",
+  已結案: "#4D7358",
+  請款中: "#B47B38",
   報價中: "#71717A",
-  校稿發包: "#8B5CF6",
+  校稿發包: "#786885",
 };
 
 const DEFAULT_CALIB = {
@@ -86,7 +87,7 @@ const state = {
   filterTodoPrint: false,
   filterClient: "",
   filterYear: "",
-  sortBy: "deadline", // deadline | start_desc | start_asc | quote_desc | unpaid_desc
+  sortBy: localStorage.getItem(KEYS.SORT_BY) || "deadline", // deadline | start_desc | start_asc | quote_desc | unpaid_desc
 
   expandedIds: new Set(),
   activeProjectId: null,
@@ -100,6 +101,7 @@ const state = {
   // 橫式請款單
   invMode: "A",
   invMergeByProject: false,
+  invMergeByZone: false,
   invPaginate: false,
   invPage: 1,
   invSelectedIds: new Set(),
@@ -266,7 +268,12 @@ function todayYMD() {
 
 function toROCDate(ymd) {
   const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return m ? `${Number(m[1]) - 1911}.${m[2]}.${m[3]}` : "";
+  return m ? `${Number(m[1]) - 1911} . ${m[2]} . ${m[3]}` : "";
+}
+
+function toROCDateLong(ymd) {
+  const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `民國 ${Number(m[1]) - 1911} 年 ${m[2]} 月 ${m[3]} 日` : "";
 }
 
 function getStatusColor(name, fallbackHex) {
@@ -300,13 +307,13 @@ function computePayInfo(p) {
   const isInvSt = p["案件進度"] === "請款中";
 
   if ((quote > 0 && paid >= quote) || (quote === 0 && paid > 0)) {
-    return { status: "已收款結清", cls: "settled", dot: "#10B981", label: "已入帳", balance: 0, isSettled: true };
+    return { status: "已收款結清", cls: "settled", dot: "#4D7358", label: "已入帳", balance: 0, isSettled: true };
   }
   if (paid > 0 && paid < quote) {
-    return { status: "部分收款", cls: "partial", dot: "#3B82F6", label: `餘 ${fmtPlain(balance)}`, balance, isSettled: false };
+    return { status: "部分收款", cls: "partial", dot: "#5B7A8C", label: `餘 ${fmtPlain(balance)}`, balance, isSettled: false };
   }
   if (hasInv || isInvSt) {
-    return { status: "待收款", cls: "pending", dot: "#F59E0B", label: "待收款", balance, isSettled: false };
+    return { status: "待收款", cls: "pending", dot: "#B47B38", label: "待收款", balance, isSettled: false };
   }
   return { status: "未請款", cls: "unbilled", dot: "#71717A", label: "未請款", balance, isSettled: false };
 }
@@ -463,9 +470,9 @@ function renderSidebarFilters() {
   const payList = [
     { key: "", label: "全部帳務", color: "#71717A" },
     { key: "未請款", label: "未請款", color: "#71717A" },
-    { key: "待收款", label: "待收款", color: "#F59E0B" },
-    { key: "部分收款", label: "部分收款", color: "#3B82F6" },
-    { key: "已收款結清", label: "已入帳", color: "#10B981" },
+    { key: "待收款", label: "待收款", color: "#B47B38" },
+    { key: "部分收款", label: "部分收款", color: "#5B7A8C" },
+    { key: "已收款結清", label: "已入帳", color: "#4D7358" },
   ];
   $("sidebarPayFilters").innerHTML = payList
     .map((item) => {
@@ -645,6 +652,11 @@ function renderProjectsView() {
   $("modeListBtn").classList.toggle("active", state.subMode === "list");
   $("modeKanbanBtn").classList.toggle("active", state.subMode === "kanban");
   $("modePricingBtn").classList.toggle("active", state.subMode === "pricing");
+
+  if ($("sortSelect")) $("sortSelect").value = state.sortBy;
+  document.querySelectorAll("[data-col-sort]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.colSort === state.sortBy);
+  });
 
   $("projectsListFrame").style.display = state.subMode === "list" ? "block" : "none";
   $("projectsKanbanWrap").style.display = state.subMode === "kanban" ? "grid" : "none";
@@ -1224,12 +1236,13 @@ function renderReportsView() {
   const totalP = list.reduce((a, p) => a + num(p["已收款項"]), 0);
   const totalU = list.reduce((a, p) => a + Math.max(0, num(p["實際對外報價"]) - num(p["已收款項"])), 0);
   const avg = list.length ? totalQ / list.length : 0;
+  const paidRate = totalQ > 0 ? Math.round((totalP / totalQ) * 100) : 0;
 
   $("reportSummaryStrip").innerHTML = `
-    <div class="rep-metric"><small>成交業績</small><strong class="num">${fmtMoney(totalQ)}</strong></div>
-    <div class="rep-metric"><small>已實收</small><strong class="num">${fmtMoney(totalP)}</strong></div>
-    <div class="rep-metric"><small>未收餘額</small><strong class="num">${fmtMoney(totalU)}</strong></div>
-    <div class="rep-metric"><small>平均客單</small><strong class="num">${fmtMoney(avg)}</strong></div>
+    <div class="rep-metric"><small>成交業績</small><strong class="num">${fmtMoney(totalQ)}</strong><span class="rep-metric-sub num">${list.length} 件</span></div>
+    <div class="rep-metric"><small>已實收</small><strong class="num">${fmtMoney(totalP)}</strong><span class="rep-metric-sub num">收款率 ${paidRate}%</span></div>
+    <div class="rep-metric"><small>未收餘額</small><strong class="num">${fmtMoney(totalU)}</strong><span class="rep-metric-sub num">${list.filter((p) => computePayInfo(p).balance > 0).length} 件待收</span></div>
+    <div class="rep-metric"><small>平均客單</small><strong class="num">${fmtMoney(avg)}</strong><span class="rep-metric-sub">單案均價</span></div>
   `;
 
   const map = new Map();
@@ -1426,15 +1439,51 @@ function buildInvoiceRows() {
     selected.forEach((p) => {
       const items = getProjectItems(p["Project_ID"]);
       if (items.length) {
-        items.forEach((it) => {
-          rows.push({
-            name: it["所屬分區"] ? `${it["所屬分區"]}｜${it["細項名稱"]}` : it["細項名稱"],
-            qty: "",
-            unit: "",
-            total: "",
-            remark: "",
+        if (state.invMergeByZone) {
+          const zoneMap = new Map();
+          const unzoned = [];
+          items.forEach((it) => {
+            const z = (it["所屬分區"] || "").trim();
+            if (z) {
+              if (!zoneMap.has(z)) zoneMap.set(z, []);
+              zoneMap.get(z).push(it);
+            } else {
+              unzoned.push(it);
+            }
           });
-        });
+          zoneMap.forEach((zItems, zName) => {
+            const prefix = selected.length > 1 ? `${p["案件名稱"]}｜` : "";
+            rows.push({
+              name: `${prefix}${zName}（${zItems.length} 項）`,
+              qty: "",
+              unit: "",
+              total: "",
+              remark: "",
+            });
+          });
+          if (unzoned.length > 1) {
+            const prefix = selected.length > 1 ? `${p["案件名稱"]}｜` : "";
+            rows.push({
+              name: `${prefix}一般製作物（${unzoned.length} 項）`,
+              qty: "",
+              unit: "",
+              total: "",
+              remark: "",
+            });
+          } else if (unzoned.length === 1) {
+            rows.push({ name: unzoned[0]["細項名稱"], qty: "", unit: "", total: "", remark: "" });
+          }
+        } else {
+          items.forEach((it) => {
+            rows.push({
+              name: it["所屬分區"] ? `${it["所屬分區"]}｜${it["細項名稱"]}` : it["細項名稱"],
+              qty: "",
+              unit: "",
+              total: "",
+              remark: "",
+            });
+          });
+        }
       } else {
         rows.push({ name: p["案件名稱"], qty: "", unit: "", total: "", remark: "" });
       }
@@ -1592,17 +1641,24 @@ function renderInvoiceCanvas() {
   const pager = $("invPaginationBar");
 
   if (rows.length > 8) {
+    const canZoneMerge =
+      state.invMode === "B" &&
+      !state.invMergeByZone &&
+      state.projects
+        .filter((p) => state.invSelectedIds.has(p["Project_ID"]))
+        .some((p) => getProjectItems(p["Project_ID"]).some((it) => (it["所屬分區"] || "").trim()));
     pill.innerHTML = `<span class="dot-6" style="background:var(--st-pending);"></span><span>${rows.length} / 8 超限</span>`;
     banner.style.display = "block";
     banner.innerHTML = `
       <div style="margin-bottom:6px;">目前 ${rows.length} 列，超過 8 列上限</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         ${state.invMode === "A" && !state.invMergeByProject ? `<button id="invAutoMergeBtn" class="btn btn-primary btn-sm" type="button">合併同專案</button>` : ""}
+        ${canZoneMerge ? `<button id="invMergeZoneBtn" class="btn btn-primary btn-sm" type="button">依分區合併</button>` : ""}
         <button id="invSplitPagesBtn" class="btn btn-sm" type="button">${state.invPaginate ? `分頁中 (${totalPages}頁)` : `拆分為 ${totalPages} 頁`}</button>
       </div>
     `;
   } else {
-    pill.innerHTML = `<span class="dot-6" style="background:var(--st-done);"></span><span>${rows.length} / 8</span>`;
+    pill.innerHTML = `<span class="dot-6" style="background:var(--st-done);"></span><span>${rows.length} / 8${state.invMode === "B" && state.invMergeByZone ? " · 分區合併" : ""}</span>`;
     banner.style.display = "none";
   }
 
@@ -1659,7 +1715,9 @@ function renderInvoiceCanvas() {
   ctx.font = `500 ${fPx}px ${serif}`;
   ctx.textAlign = "left";
   const comp = ($("invCompany").value || "").trim();
-  const roc = toROCDate($("invDate").value || todayYMD());
+  const rawDate = $("invDate").value || todayYMD();
+  const roc = toROCDate(rawDate);
+  if ($("invRocPreview")) $("invRocPreview").textContent = toROCDateLong(rawDate) || "—";
   if (comp) ctx.fillText(comp, (c.companyX / 100) * w, (c.companyY / 100) * h);
   if (roc) ctx.fillText(roc, (c.dateX / 100) * w, (c.dateY / 100) * h);
 
@@ -2320,7 +2378,8 @@ async function handleMarkInvoiced(force = false) {
 // ==================== 導覽與事件綁定 ====================
 
 function switchView(view) {
-  document.querySelectorAll(".nav-btn, .mnav-btn").forEach((b) => {
+  if (!view) return;
+  document.querySelectorAll(".nav-btn[data-view], .mnav-btn[data-view]").forEach((b) => {
     b.classList.toggle("active", b.dataset.view === view);
   });
   document.querySelectorAll(".view-panel").forEach((p) => {
@@ -2350,7 +2409,7 @@ function resetAllFilters() {
 
 function bindEvents() {
   $("authForm").addEventListener("submit", handleLogin);
-  document.querySelectorAll(".nav-btn, .mnav-btn").forEach((b) => {
+  document.querySelectorAll(".nav-btn[data-view], .mnav-btn[data-view]").forEach((b) => {
     b.addEventListener("click", () => switchView(b.dataset.view));
   });
 
@@ -2428,6 +2487,7 @@ function bindEvents() {
   });
   $("sortSelect").addEventListener("change", (e) => {
     state.sortBy = e.target.value;
+    localStorage.setItem(KEYS.SORT_BY, state.sortBy);
     renderProjectsView();
   });
   $("resetFiltersBtn").addEventListener("click", resetAllFilters);
@@ -2458,6 +2518,12 @@ function bindEvents() {
   $("drawerCloseBtn").addEventListener("click", closeDrawer);
   $("drawerBackdrop").addEventListener("click", closeDrawer);
   $("saveProjectBtn").addEventListener("click", handleSaveProjectDrawer);
+  $("drawerFullPaidBtn").addEventListener("click", () => {
+    const q = num($("dQuote").value);
+    if (q <= 0) return showToast("請先填寫對外報價金額", "warning");
+    $("dPaid").value = q;
+    handleSaveProjectDrawer();
+  });
   $("drawerDeleteProjectBtn").addEventListener("click", handleDeleteProjectDrawer);
   $("drawerAddItemBtn").addEventListener("click", () => openItemModal(null));
   $("dDriveUrl").addEventListener("input", updateDriveOpenLink);
@@ -2547,6 +2613,7 @@ function bindEvents() {
   // 請款單
   $("invModeABtn").addEventListener("click", () => {
     state.invMode = "A";
+    state.invMergeByZone = false;
     state.invPage = 1;
     $("invModeABtn").classList.add("active");
     $("invModeBBtn").classList.remove("active");
@@ -2554,6 +2621,7 @@ function bindEvents() {
   });
   $("invModeBBtn").addEventListener("click", () => {
     state.invMode = "B";
+    state.invMergeByZone = false;
     state.invPage = 1;
     $("invModeBBtn").classList.add("active");
     $("invModeABtn").classList.remove("active");
@@ -2684,6 +2752,15 @@ function bindEvents() {
       renderProjectsView();
     }
 
+    // 表頭點擊快速排序
+    const colSort = e.target.closest("[data-col-sort]");
+    if (colSort) {
+      state.sortBy = colSort.dataset.colSort;
+      localStorage.setItem(KEYS.SORT_BY, state.sortBy);
+      renderProjectsView();
+      return;
+    }
+
     // 頂部進度快篩膠囊
     const qs = e.target.closest("[data-quick-status]");
     if (qs) {
@@ -2794,6 +2871,13 @@ function bindEvents() {
       renderInvoiceCanvas();
       return;
     }
+    if (e.target.id === "invMergeZoneBtn") {
+      state.invMergeByZone = true;
+      state.invPage = 1;
+      renderInvoiceCanvas();
+      showToast("已依分區合併列項", "success", 1800);
+      return;
+    }
     if (e.target.id === "invSplitPagesBtn") {
       state.invPaginate = !state.invPaginate;
       state.invPage = 1;
@@ -2845,6 +2929,7 @@ function bindEvents() {
         if (!$("invDocTitle").value.trim() || selected.length === 1) $("invDocTitle").value = f["案件名稱"];
       }
       state.invMergeByProject = false;
+      state.invMergeByZone = false;
       state.invPage = 1;
       renderInvoiceChecklist();
       renderInvoiceCanvas();
@@ -2887,11 +2972,13 @@ function bindEvents() {
   });
 
   // 匯入建案 Modal
-  $("openImportBtn").addEventListener("click", () => {
+  const openImportModal = () => {
     openModal("importModal");
     renderImportPreview();
     $("importRawInput").focus();
-  });
+  };
+  $("openImportBtn").addEventListener("click", openImportModal);
+  $("sidebarImportBtn").addEventListener("click", openImportModal);
   $("importRawInput").addEventListener("input", renderImportPreview);
   $("importSampleBtn").addEventListener("click", () => {
     $("importRawInput").value = [
@@ -2941,6 +3028,7 @@ function bindEvents() {
 
   // AI 業務助理開關與互動
   $("assistantFab").addEventListener("click", toggleAssistant);
+  $("sidebarAssistantBtn").addEventListener("click", toggleAssistant);
   $("mobileAssistantBtn").addEventListener("click", toggleAssistant);
   $("assistantCloseBtn").addEventListener("click", closeAssistant);
   $("assistantClearBtn").addEventListener("click", () => {
@@ -3043,13 +3131,20 @@ let activeMicButton = null;
 
 function initSpeechRecognition() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return; // 不支援時維持隱藏
-  ["searchMicBtn", "notesMicBtn", "assistantMicBtn"].forEach((id) => {
-    const el = $(id);
-    if (el) el.classList.add("supported");
-  });
   const sw = $("searchWrap");
   if (sw) sw.classList.add("has-mic");
+  ["searchMicBtn", "notesMicBtn", "assistantMicBtn"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    if (SR) {
+      el.classList.add("supported");
+      el.classList.remove("unsupported");
+    } else {
+      el.classList.add("unsupported");
+      el.classList.remove("supported");
+      el.title = "此瀏覽器或本機檔案模式不支援語音，請以 Chrome／Edge 開啟遠端網址";
+    }
+  });
 }
 
 function stopActiveMic() {
@@ -3067,7 +3162,7 @@ function stopActiveMic() {
 
 function toggleVoiceMic(btnEl, onResult) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return showToast("目前瀏覽器不支援語音輸入", "warning");
+  if (!SR) return showToast("此瀏覽器或本機模式不支援語音，請以 Chrome／Edge 開啟遠端網址使用", "warning", 3600);
 
   if (activeMicButton === btnEl) {
     stopActiveMic();
@@ -3345,15 +3440,41 @@ function renderImportPreview() {
 
   box.innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
-      <div><span style="color:var(--ink-secondary);">案名：</span><strong>${esc(d["案件名稱"])}</strong></div>
-      <div><span style="color:var(--ink-secondary);">交期：</span><span class="num">${esc(d["交期"] || "未填")}</span></div>
-      <div><span style="color:var(--ink-secondary);">窗口：</span>${esc(d["窗口名稱"] || "—")}</div>
-      <div><span style="color:var(--ink-secondary);">單位：</span>${esc(d["公司抬頭"] || "—")}</div>
-      <div><span style="color:var(--ink-secondary);">報價：</span><span class="num">${fmtMoney(d["實際對外報價"], true)}</span></div>
-      <div><span style="color:var(--ink-secondary);">細項加總：</span><span class="num">${fmtMoney(itemSum)}（${d.items.length} 筆）</span></div>
+      <label style="display:flex;flex-direction:column;gap:3px;">
+        <span style="color:var(--ink-secondary);font-size:11px;">案名</span>
+        <input class="input" data-imp-field="案件名稱" value="${esc(d["案件名稱"])}" style="height:28px;font-size:12px;" />
+      </label>
+      <label style="display:flex;flex-direction:column;gap:3px;">
+        <span style="color:var(--ink-secondary);font-size:11px;">交期 (YYYY-MM-DD)</span>
+        <input class="input num" data-imp-field="交期" value="${esc(d["交期"])}" placeholder="2026-12-31" style="height:28px;font-size:12px;" />
+      </label>
+      <label style="display:flex;flex-direction:column;gap:3px;">
+        <span style="color:var(--ink-secondary);font-size:11px;">窗口</span>
+        <input class="input" data-imp-field="窗口名稱" value="${esc(d["窗口名稱"])}" placeholder="如：永日" style="height:28px;font-size:12px;" />
+      </label>
+      <label style="display:flex;flex-direction:column;gap:3px;">
+        <span style="color:var(--ink-secondary);font-size:11px;">單位 / 公司抬頭</span>
+        <input class="input" data-imp-field="公司抬頭" value="${esc(d["公司抬頭"])}" placeholder="如：台日協會" style="height:28px;font-size:12px;" />
+      </label>
+      <label style="display:flex;flex-direction:column;gap:3px;">
+        <span style="color:var(--ink-secondary);font-size:11px;">對外報價</span>
+        <input class="input num" type="number" data-imp-field="實際對外報價" value="${esc(d["實際對外報價"])}" placeholder="0" style="height:28px;font-size:12px;" />
+      </label>
+      <div style="display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:4px;">
+        <span style="color:var(--ink-secondary);font-size:11px;">細項估價合計</span>
+        <span class="num" style="font-weight:500;">${fmtMoney(itemSum)}（${d.items.length} 筆）</span>
+      </div>
     </div>
     ${itemsHtml}
   `;
+
+  box.querySelectorAll("[data-imp-field]").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      if (!currentImportDraft) return;
+      const f = inp.dataset.impField;
+      currentImportDraft[f] = f === "實際對外報價" ? (inp.value !== "" ? Number(inp.value) : "") : inp.value.trim();
+    });
+  });
 
   box.querySelectorAll("[data-imp-flag]").forEach((cb) => {
     cb.addEventListener("change", () => {
@@ -3481,6 +3602,7 @@ function handoffProjectsToInvoice(pids) {
   if (!targets.length) return;
   state.invSelectedIds = new Set(pids);
   state.invMergeByProject = targets.length > 1;
+  state.invMergeByZone = false;
   state.invPaginate = false;
   state.invPage = 1;
 
@@ -3783,6 +3905,7 @@ async function bootstrap() {
   initSpeechRecognition();
 
   $("prefCalColorSelect").value = state.calColor;
+  if ($("sortSelect")) $("sortSelect").value = state.sortBy;
   $("loginApiUrl").value = state.apiUrl;
   $("settingApiUrl").value = state.apiUrl;
   $("settingToken").value = state.token;
