@@ -1708,10 +1708,10 @@ function drawBuiltinBackdrop(ctx, w, h) {
 
   ctx.fillStyle = "#09090b";
   ctx.textAlign = "right";
-  ctx.font = '600 26px "Noto Serif TC", "PMingLiU", serif';
+  ctx.font = '500 26px "Noto Sans TC", "Inter", "Microsoft JhengHei", sans-serif';
   ctx.fillText("宅在家 × 企劃設計", w - 92, 114);
   ctx.fillStyle = "#71717a";
-  ctx.font = '400 13px "Inter", sans-serif';
+  ctx.font = '400 13px "Inter", "Noto Sans TC", sans-serif';
   ctx.fillText("MARCOM & DESIGN  ·  請款單", w - 92, 140);
 
   const c = state.invCalib;
@@ -1721,7 +1721,7 @@ function drawBuiltinBackdrop(ctx, w, h) {
   const rh = (c.rowH / 100) * h;
 
   ctx.fillStyle = "#52525b";
-  ctx.font = '500 17px "Noto Serif TC", "PMingLiU", serif';
+  ctx.font = '500 17px "Noto Sans TC", "Inter", "Microsoft JhengHei", sans-serif';
   const hy = sy - rh * 0.7;
   ctx.textAlign = "left";
   ctx.fillText("項目明細", sx, hy);
@@ -1752,7 +1752,7 @@ function drawBuiltinBackdrop(ctx, w, h) {
   }
 
   ctx.fillStyle = "#52525b";
-  ctx.font = '500 19px "Noto Serif TC", "PMingLiU", serif';
+  ctx.font = '500 19px "Noto Sans TC", "Inter", "Microsoft JhengHei", sans-serif';
   ctx.textAlign = "left";
   ctx.fillText("Company:", sx, (c.companyY / 100) * h);
   ctx.fillText("date:", sx, (c.dateY / 100) * h);
@@ -1822,19 +1822,19 @@ function renderInvoiceCanvas() {
   }
 
   const visible = rows.length > 8 && state.invPaginate ? rows.slice((state.invPage - 1) * 8, state.invPage * 8) : rows.slice(0, 8);
-  const serif = '"Noto Serif TC", "PMingLiU", "新細明體", serif';
+  const sans = '"Noto Sans TC", "Inter", "Microsoft JhengHei", sans-serif';
   ctx.fillStyle = "#09090b";
   ctx.textBaseline = "alphabetic";
 
   const title = ($("invDocTitle").value || "").trim();
   if (title) {
-    ctx.font = `600 ${Math.round(c.titleSz * sf)}px ${serif}`;
+    ctx.font = `500 ${Math.round(c.titleSz * sf)}px ${sans}`;
     ctx.textAlign = "left";
     ctx.fillText(title, (c.titleX / 100) * w, (c.titleY / 100) * h);
   }
 
   const fPx = Math.round(c.fontSz * sf);
-  ctx.font = `500 ${fPx}px ${serif}`;
+  ctx.font = `400 ${fPx}px ${sans}`;
   const sx = (c.tableX / 100) * w;
   const sy = (c.tableY / 100) * h;
   const rh = (c.rowH / 100) * h;
@@ -1858,11 +1858,11 @@ function renderInvoiceCanvas() {
       ? visible.reduce((a, r) => a + num(r.total), 0)
       : grandTotal;
 
-  ctx.font = `600 ${Math.round((c.fontSz + 4) * sf)}px ${serif}`;
+  ctx.font = `500 ${Math.round((c.fontSz + 4) * sf)}px ${sans}`;
   ctx.textAlign = "right";
   ctx.fillText(fmtPlain(sumVal), (c.sumX / 100) * w, (c.sumY / 100) * h);
 
-  ctx.font = `500 ${fPx}px ${serif}`;
+  ctx.font = `400 ${fPx}px ${sans}`;
   ctx.textAlign = "left";
   const comp = ($("invCompany").value || "").trim();
   const rawDate = $("invDate").value || todayYMD();
