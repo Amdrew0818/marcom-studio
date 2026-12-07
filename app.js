@@ -3568,6 +3568,7 @@ function bindEvents() {
   });
 
   $("exportBackupJsonBtn").addEventListener("click", exportFullBackupJson);
+  $("backupSafeMergeBtn").addEventListener("click", handleSafeMergeBackupToCloud);
   $("importBackupJsonInput").addEventListener("change", (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) handleLoadBackupJsonFile(file);
@@ -4910,6 +4911,8 @@ function exportFullBackupJson() {
   showToast(`已下載宅在家案件庫備份_${ymd}.json`, "success");
 }
 
+let loadedBackupPayload = null;
+
 function handleLoadBackupJsonFile(file) {
   const reader = new FileReader();
   reader.onload = () => {
@@ -4924,6 +4927,8 @@ function handleLoadBackupJsonFile(file) {
       if (!projects.length && !items.length && !clients.length) {
         return showToast("備份檔格式不符或無資料", "error");
       }
+
+      loadedBackupPayload = { clients, projects, items, statuses };
 
       const exportedStr = parsed.exportedAt ? parsed.exportedAt.slice(0, 16).replace("T", " ") : "未知時間";
       $("backupPreviewMeta").innerHTML = `
@@ -4965,6 +4970,94 @@ function handleLoadBackupJsonFile(file) {
     }
   };
   reader.readAsText(file, "utf-8");
+}
+
+async function handleSafeMergeBackupToCloud() {
+  if (!loadedBackupPayload) return showToast("請先載入備份檔", "warning");
+  const { clients, projects, items } = loadedBackupPayload;
+  const existingClients = new Set(state.clients.map((c) => (c["窗口名稱"] || "").trim()));
+  const existingProjs = new Set(state.projects.map((p) => (p["案件名稱"] || "").trim()));
+
+  const newClients = clients.filter((c) => (c["窗口名稱"] || "").trim() && !existingClients.has((c["窗口名稱"] || "").trim()));
+  const newProjs = projects.filter((p) => (p["案件名稱"] || "").trim() && !existingProjs.has((p["案件名稱"] || "").trim()));
+
+  if (!newClients.length && !newProjs.length) {
+    return showToast("所有窗口與案件皆已存在於雲端，無須重複補入", "info", 3200);
+  }
+
+  if (!confirm(`即將安全補入 ${newClients.length} 筆新窗口、${newProjs.length} 件新案件及其細項至雲端（已存在的案件會自動跳過不覆蓋），確定繼續？`)) {
+    return;
+  }
+
+  const btn = $("backupSafeMergeBtn");
+  btn.disabled = true;
+  let addedProjs = 0;
+  let addedItems = 0;
+
+  try {
+    for (const c of newClients) {
+      await apiPost("createClient", {
+        窗口名稱: c["窗口名稱"],
+        公司抬頭: c["公司抬頭"] || "",
+        備註簡稱: c["備註簡稱"] || c["窗口名稱"],
+        聯絡方式: c["聯絡方式"] || "",
+        預設付款條件: c["預設付款條件"] || "",
+        客戶備註: c["客戶備註"] || "",
+      });
+    }
+
+    for (let pi = 0; pi < newProjs.length; pi++) {
+      const p = newProjs[pi];
+      btn.textContent = `補入中 (${pi + 1}/${newProjs.length})...`;
+      const pRes = await apiPost("createProject", {
+        案件名稱: p["案件名稱"],
+        窗口名稱: p["窗口名稱"] || "",
+        公司抬頭: p["公司抬頭"] || "",
+        案件進度: p["案件進度"] || "已結案",
+        實際對外報價: p["實際對外報價"] !== "" ? p["實際對外報價"] : "",
+        已收款項: p["已收款項"] !== "" ? p["已收款項"] : 0,
+        接案日期: p["接案日期"] || "",
+        預計死線: p["預計死線"] || "",
+        結案日期: p["結案日期"] || "",
+        專案雲端資料夾連結: p["專案雲端資料夾連結"] || "",
+        客戶討論備註: p["客戶討論備註"] || "",
+        實支成本: p["實支成本"] !== undefined ? p["實支成本"] : "",
+      });
+      addedProjs++;
+
+      const newPid = pRes.data && pRes.data["Project_ID"];
+      const relItems = items.filter((it) => it["Project_ID"] === p["Project_ID"]);
+      for (let ii = 0; ii < relItems.length; ii++) {
+        const it = relItems[ii];
+        await apiPost("createItem", {
+          Project_ID: newPid,
+          所屬分區: it["所屬分區"] || "",
+          細項名稱: it["細項名稱"],
+          數量: it["數量"] !== "" ? it["數量"] : "",
+          單價: it["單價"] !== "" ? it["單價"] : "",
+          內部估計費用: it["內部估計費用"] !== "" ? it["內部估計費用"] : "",
+          規格與備註: it["規格與備註"] || "",
+          是否完成: !!it["是否完成"],
+          需給檔: !!it["需給檔"],
+          已給檔: !!it["已給檔"],
+          需印刷: !!it["需印刷"],
+          已印刷: !!it["已印刷"],
+          實支成本: it["實支成本"] !== undefined ? it["實支成本"] : "",
+          recalcEstimate: ii === relItems.length - 1,
+        });
+        addedItems++;
+      }
+    }
+
+    await loadAllData();
+    closeModal("backupPreviewModal");
+    showToast(`已安全補入 ${addedProjs} 件案件、${addedItems} 筆細項`, "success", 4000);
+  } catch (err) {
+    showToast("補入過程發生錯誤：" + err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "補入未重複案件到雲端";
+  }
 }
 
 async function bootstrap() {
