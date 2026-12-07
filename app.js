@@ -1,7 +1,7 @@
 /**
  * ============================================================================
- * 宅在家 × 企劃設計 MARCOM & DESIGN — Linear / Cron / Swiss Grid 前端核心
- * 100% 無彩色 Emoji｜1.5px Lucide 單色線條｜行內快速編輯｜財報直通請款單
+ * AR 宅在家 × 企劃設計 MARCOM & DESIGN — 極簡科技感前端核心 (app.js)
+ * 自訂品牌 LOGO｜統一 Lucide 1.5px 圖示｜即時搜尋與反白｜多維度篩選｜智能排序
  * ============================================================================
  */
 
@@ -15,14 +15,16 @@ const KEYS = {
   CAL_COLOR: "marcom_cal_color",
   INV_BG: "marcom_invoice_bg_dataurl",
   INV_CALIB: "marcom_invoice_calib_v1",
+  LOGO_SRC: "marcom_brand_logo_src",
+  LOGO_INVERT: "marcom_brand_logo_invert",
 };
 
-const RESTRAINED_STATUS_COLORS = {
+const TECH_STATUS_COLORS = {
+  進行中: "#3B82F6",
+  已結案: "#10B981",
+  請款中: "#F59E0B",
   報價中: "#71717A",
-  進行中: "#5B7A8C",
-  校稿發包: "#786885",
-  請款中: "#B47B38",
-  已結案: "#4D7358",
+  校稿發包: "#8B5CF6",
 };
 
 const DEFAULT_CALIB = {
@@ -45,11 +47,27 @@ const DEFAULT_CALIB = {
   titleSz: 40,
 };
 
+// 與請款單建築美學一致的預設極簡「AR」幾何線條 SVG 徽標
+const DEFAULT_AR_LOGO_SVG = `
+<svg class="brand-ar-svg" viewBox="0 0 46 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-label="AR">
+  <polyline points="3,20 11.5,4 20,20"/>
+  <line x1="6.4" y1="14.5" x2="16.6" y2="14.5"/>
+  <line x1="26" y1="20" x2="26" y2="4"/>
+  <path d="M26,4 H35.5 C39,4 41,6 41,9.2 C41,12.4 39,14.2 35.5,14.2 H26"/>
+  <line x1="34.2" y1="14.2" x2="41.5" y2="20"/>
+</svg>
+`;
+
 const state = {
   apiUrl: localStorage.getItem(KEYS.API_URL) || DEFAULT_API_URL,
   token: localStorage.getItem(KEYS.TOKEN) || "",
   theme: localStorage.getItem(KEYS.THEME) || "light",
   calColor: localStorage.getItem(KEYS.CAL_COLOR) || "SAGE",
+
+  // 品牌 LOGO 狀態
+  logoSrc: localStorage.getItem(KEYS.LOGO_SRC) || "",
+  logoAutoDetected: "",
+  logoAutoInvert: localStorage.getItem(KEYS.LOGO_INVERT) !== "false",
 
   clients: [],
   projects: [],
@@ -57,11 +75,18 @@ const state = {
   statuses: [],
   lastSyncedAt: "",
 
-  // 案件總覽篩選與子檢視
+  // 案件總覽：搜尋、多維篩選與智能排序
   subMode: "list", // list | kanban | pricing
+  searchQuery: "",
   filterStatus: "",
   filterPay: "",
+  filterUnpaidOnly: false,
+  filterTodoFile: false,
+  filterTodoPrint: false,
   filterClient: "",
+  filterYear: "",
+  sortBy: "deadline", // deadline | start_desc | start_asc | quote_desc | unpaid_desc
+
   expandedIds: new Set(),
   activeProjectId: null,
   openStatusPopId: null,
@@ -71,8 +96,8 @@ const state = {
   reportClients: new Set(),
   reportCheckedIds: new Set(),
 
-  // 橫式請款單套版
-  invMode: "A", // A = 明細請款, B = 統包請款
+  // 橫式請款單
+  invMode: "A",
   invMergeByProject: false,
   invPaginate: false,
   invPage: 1,
@@ -81,7 +106,7 @@ const state = {
   invCalibMode: false,
   invCalib: loadSavedCalib(),
 
-  // 微型深色月曆（支援表單欄位與列表原地日期點擊）
+  // 微型深色月曆
   mcalOnPick: null,
   mcalCurrentVal: "",
   mcalYear: new Date().getFullYear(),
@@ -90,9 +115,9 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
-// ==================== Lucide 1.5px 單色線條 SVG 圖示庫 ====================
+// ==================== Lucide 1.5px 單色圖示庫 ====================
 
-function svgIcon(name, cls = "ico ico-sm") {
+function svgIcon(name, cls = "ico") {
   const paths = {
     "chevron-right": '<polyline points="9 18 15 12 9 6"/>',
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
@@ -101,13 +126,88 @@ function svgIcon(name, cls = "ico ico-sm") {
     "file-check": '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/>',
     printer: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    "external-link": '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
-    check: '<polyline points="20 6 9 17 4 12"/>',
     sun: '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>',
     moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
     panel: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/>',
   };
   return `<svg class="${cls}" viewBox="0 0 24 24">${paths[name] || ""}</svg>`;
+}
+
+// ==================== 品牌 LOGO 管理（自動偵測 ＋ 本機記憶 ＋ 暗色反白） ====================
+
+function getActiveLogoSrc() {
+  return state.logoSrc || state.logoAutoDetected || "";
+}
+
+function renderBrandLogos() {
+  const src = getActiveLogoSrc();
+  const invertCls = state.logoAutoInvert ? "auto-invert" : "";
+  const markup = src
+    ? `<img class="brand-logo-img ${invertCls}" src="${esc(src)}" alt="AR 宅在家 × 企劃設計" />`
+    : DEFAULT_AR_LOGO_SVG;
+
+  ["brandLogoSlot", "authLogoSlot", "settingsLogoPreview", "modalLogoPreview"].forEach((id) => {
+    const el = $(id);
+    if (el) el.innerHTML = markup;
+  });
+
+  const hint = $("logoSourceHint");
+  if (hint) {
+    if (state.logoSrc) hint.textContent = "已套用自訂品牌 LOGO（本機記憶）";
+    else if (state.logoAutoDetected) hint.textContent = `已自動載入專案同層檔案：${state.logoAutoDetected}`;
+    else hint.textContent = "預設 AR 幾何線條徽標";
+  }
+
+  if ($("prefLogoAutoInvert")) $("prefLogoAutoInvert").checked = state.logoAutoInvert;
+  if ($("modalLogoAutoInvert")) $("modalLogoAutoInvert").checked = state.logoAutoInvert;
+}
+
+function probeLocalLogoFile() {
+  const candidates = ["logo.svg", "logo.png"];
+  let idx = 0;
+  const tryNext = () => {
+    if (idx >= candidates.length) return;
+    const fname = candidates[idx++];
+    const img = new Image();
+    img.onload = () => {
+      state.logoAutoDetected = fname;
+      renderBrandLogos();
+    };
+    img.onerror = tryNext;
+    img.src = fname;
+  };
+  tryNext();
+}
+
+function applyLogoDataOrUrl(src) {
+  state.logoSrc = src;
+  try {
+    localStorage.setItem(KEYS.LOGO_SRC, src);
+  } catch (e) {
+    showToast("LOGO 已套用（檔案過大，建議壓縮至 500KB 內以永久記憶）", "warning");
+  }
+  renderBrandLogos();
+  showToast("品牌 LOGO 已更新", "success");
+}
+
+function handleLogoFileInput(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => applyLogoDataOrUrl(reader.result);
+  reader.readAsDataURL(file);
+}
+
+function resetBrandLogo() {
+  localStorage.removeItem(KEYS.LOGO_SRC);
+  state.logoSrc = "";
+  renderBrandLogos();
+  showToast("已重設為預設 AR 徽標", "success");
+}
+
+function setLogoAutoInvert(enabled) {
+  state.logoAutoInvert = !!enabled;
+  localStorage.setItem(KEYS.LOGO_INVERT, state.logoAutoInvert ? "true" : "false");
+  renderBrandLogos();
 }
 
 // ==================== 基礎工具 ====================
@@ -136,6 +236,13 @@ function esc(v) {
     .replace(/'/g, "&#39;");
 }
 
+function highlightText(raw, kw) {
+  const safe = esc(raw);
+  if (!kw) return safe;
+  const escapedKw = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return safe.replace(new RegExp(`(${escapedKw})`, "gi"), '<mark class="hl">$1</mark>');
+}
+
 function num(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -162,7 +269,7 @@ function toROCDate(ymd) {
 }
 
 function getStatusColor(name, fallbackHex) {
-  return RESTRAINED_STATUS_COLORS[name] || fallbackHex || "#71717A";
+  return TECH_STATUS_COLORS[name] || fallbackHex || "#71717A";
 }
 
 function getStatusObj(name) {
@@ -178,6 +285,12 @@ function getProjectItems(pid) {
   return state.items.filter((it) => it["Project_ID"] === pid);
 }
 
+function getProjectYear(p) {
+  const ds = p["接案日期"] || p["結案日期"] || p["預計死線"] || "";
+  const m = ds.match(/^(\d{4})/);
+  return m ? m[1] : "";
+}
+
 function computePayInfo(p) {
   const quote = num(p["實際對外報價"]);
   const paid = num(p["已收款項"]);
@@ -186,18 +299,18 @@ function computePayInfo(p) {
   const isInvSt = p["案件進度"] === "請款中";
 
   if ((quote > 0 && paid >= quote) || (quote === 0 && paid > 0)) {
-    return { status: "已收款結清", cls: "settled", label: "已入帳", balance: 0, isSettled: true };
+    return { status: "已收款結清", cls: "settled", dot: "#10B981", label: "已入帳", balance: 0, isSettled: true };
   }
   if (paid > 0 && paid < quote) {
-    return { status: "部分收款", cls: "partial", label: `餘 ${fmtPlain(balance)}`, balance, isSettled: false };
+    return { status: "部分收款", cls: "partial", dot: "#3B82F6", label: `餘 ${fmtPlain(balance)}`, balance, isSettled: false };
   }
   if (hasInv || isInvSt) {
-    return { status: "待收款", cls: "pending", label: "待收款", balance, isSettled: false };
+    return { status: "待收款", cls: "pending", dot: "#F59E0B", label: "待收款", balance, isSettled: false };
   }
-  return { status: "未請款", cls: "unbilled", label: "未請款", balance, isSettled: false };
+  return { status: "未請款", cls: "unbilled", dot: "#71717A", label: "未請款", balance, isSettled: false };
 }
 
-function showToast(msg, type = "info", ms = 2800) {
+function showToast(msg, type = "info", ms = 2600) {
   const stack = $("toastStack");
   const el = document.createElement("div");
   el.className = `toast ${type}`;
@@ -225,13 +338,13 @@ function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", state.theme);
   localStorage.setItem(KEYS.THEME, state.theme);
   const btn = $("themeToggleBtn");
-  if (btn) btn.innerHTML = svgIcon(state.theme === "dark" ? "sun" : "moon", "ico");
+  if (btn) btn.innerHTML = svgIcon(state.theme === "dark" ? "sun" : "moon", "ico ico-16");
   const sel = $("prefThemeSelect");
   if (sel) sel.value = state.theme;
   if (state.projects.length) renderReportsView();
 }
 
-// ==================== 雲端介面（沿用既有 Code.gs） ====================
+// ==================== 雲端讀寫（沿用現有 Code.gs） ====================
 
 async function apiGet(action) {
   const url = new URL(state.apiUrl);
@@ -293,6 +406,7 @@ function renderAll() {
   renderKpiInlineBar();
   renderSidebarFilters();
   populateSelects();
+  syncFilterStripUI();
   renderProjectsView();
   renderReportsView();
   renderInvoiceChecklist();
@@ -318,20 +432,18 @@ function renderKpiInlineBar() {
   });
 
   $("kpiInlineBar").innerHTML = `
-    <span class="kpi-inline-item"><span class="kpi-inline-label">進行中</span><span class="kpi-inline-val num">${activeCount}</span></span>
-    <span class="kpi-inline-item"><span class="kpi-inline-label">累積報價</span><span class="kpi-inline-val num">${fmtMoney(totalQuote)}</span></span>
-    <span class="kpi-inline-item"><span class="kpi-inline-label">已實收</span><span class="kpi-inline-val accent-done num">${fmtMoney(totalPaid)}</span></span>
-    <span class="kpi-inline-item"><span class="kpi-inline-label">待收餘額</span><span class="kpi-inline-val accent-pending num">${fmtMoney(totalDue)}</span></span>
+    <span class="kpi-inline-item"><span class="dot-6" style="background:var(--st-progress);"></span><span class="kpi-inline-label">進行中</span><span class="kpi-inline-val num">${activeCount}</span></span>
+    <span class="kpi-inline-item"><span class="kpi-inline-label">報價</span><span class="kpi-inline-val num">${fmtMoney(totalQuote)}</span></span>
+    <span class="kpi-inline-item"><span class="dot-6" style="background:var(--st-done);"></span><span class="kpi-inline-label">實收</span><span class="kpi-inline-val num">${fmtMoney(totalPaid)}</span></span>
+    <span class="kpi-inline-item"><span class="dot-6" style="background:var(--st-pending);"></span><span class="kpi-inline-label">待收</span><span class="kpi-inline-val num">${fmtMoney(totalDue)}</span></span>
   `;
 }
 
 function renderSidebarFilters() {
-  // 進度快速篩選
-  const allCnt = state.projects.length;
   $("sidebarStatusFilters").innerHTML =
     `<button class="sfilter-btn ${state.filterStatus === "" ? "active" : ""}" type="button" data-sf-status="">
        <span class="sfilter-left"><span>全部案件</span></span>
-       <span class="sfilter-count num">${allCnt}</span>
+       <span class="sfilter-count num">${state.projects.length}</span>
      </button>` +
     state.statuses
       .map((s) => {
@@ -347,13 +459,12 @@ function renderSidebarFilters() {
       })
       .join("");
 
-  // 帳務快速篩選
   const payList = [
-    { key: "", label: "全部帳務", color: "#98989D" },
+    { key: "", label: "全部帳務", color: "#71717A" },
     { key: "未請款", label: "未請款", color: "#71717A" },
-    { key: "待收款", label: "待收款", color: "#B47B38" },
-    { key: "部分收款", label: "部分收款", color: "#5B7A8C" },
-    { key: "已收款結清", label: "已入帳", color: "#4D7358" },
+    { key: "待收款", label: "待收款", color: "#F59E0B" },
+    { key: "部分收款", label: "部分收款", color: "#3B82F6" },
+    { key: "已收款結清", label: "已入帳", color: "#10B981" },
   ];
   $("sidebarPayFilters").innerHTML = payList
     .map((item) => {
@@ -380,13 +491,19 @@ function populateSelects() {
   $("filterClient").innerHTML =
     `<option value="">全部窗口</option>` +
     contacts.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("") +
-    `<option value="__NONE__">未指定</option>`;
+    `<option value="__NONE__">未指定窗口</option>`;
   $("filterClient").value = state.filterClient;
 
-  $("filterStatusMobile").innerHTML =
-    `<option value="">全部進度</option>` +
-    state.statuses.map((s) => `<option value="${esc(s["進度名稱"])}">${esc(s["進度名稱"])}</option>`).join("");
-  $("filterStatusMobile").value = state.filterStatus;
+  const yearSet = new Set();
+  state.projects.forEach((p) => {
+    const y = getProjectYear(p);
+    if (y) yearSet.add(y);
+  });
+  const years = Array.from(yearSet).sort().reverse();
+  $("filterYear").innerHTML =
+    `<option value="">全部年度</option>` +
+    years.map((y) => `<option value="${esc(y)}">${esc(y)} 年</option>`).join("");
+  $("filterYear").value = state.filterYear;
 
   const curInvC = $("invClientFilter").value;
   $("invClientFilter").innerHTML =
@@ -399,23 +516,74 @@ function populateSelects() {
     .join("");
   $("dStatus").innerHTML = stOpts;
   $("npStatus").innerHTML = stOpts;
-
   $("clientNamesList").innerHTML = contacts.map((c) => `<option value="${esc(c)}"></option>`).join("");
 }
 
-// ==================== 1. 案件總覽（瑞士網格 ＋ 行內原地操作） ====================
+function syncFilterStripUI() {
+  document.querySelectorAll("[data-quick-status]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.quickStatus === state.filterStatus);
+  });
+  $("toggleUnpaidOnly").classList.toggle("active", state.filterUnpaidOnly);
+  $("toggleTodoFile").classList.toggle("active", state.filterTodoFile);
+  $("toggleTodoPrint").classList.toggle("active", state.filterTodoPrint);
+  $("sortSelect").value = state.sortBy;
+  $("searchKbd").style.display = state.searchQuery ? "none" : "inline-block";
 
-function getFilteredProjects() {
-  const kw = ($("projectSearch").value || "").trim().toLowerCase();
-  return state.projects.filter((p) => {
+  const hasAnyFilter = !!(
+    state.searchQuery ||
+    state.filterStatus ||
+    state.filterPay ||
+    state.filterUnpaidOnly ||
+    state.filterTodoFile ||
+    state.filterTodoPrint ||
+    state.filterClient ||
+    state.filterYear
+  );
+  $("resetFiltersBtn").style.display = hasAnyFilter ? "inline-flex" : "none";
+}
+
+// ==================== 1. 即時搜尋 ＋ 多維篩選 ＋ 智能排序 ====================
+
+function getFilteredAndSortedProjects() {
+  const kw = state.searchQuery.trim().toLowerCase();
+  const closedSet = new Set(
+    state.statuses.filter((s) => s["自動補填結案日"]).map((s) => s["進度名稱"])
+  );
+
+  const filtered = state.projects.filter((p) => {
+    const pid = p["Project_ID"];
+    const pItems = getProjectItems(pid);
+    const pay = computePayInfo(p);
+    const isClosed = closedSet.has(p["案件進度"]);
+
     if (state.filterStatus && p["案件進度"] !== state.filterStatus) return false;
-    if (state.filterPay && computePayInfo(p).status !== state.filterPay) return false;
+    if (state.filterPay && pay.status !== state.filterPay) return false;
+    if (state.filterUnpaidOnly && pay.balance <= 0) return false;
+
+    if (state.filterTodoFile) {
+      const hasTodoFile =
+        pItems.some((it) => it["需給檔"] && !it["已給檔"]) ||
+        (!isClosed && pItems.length > 0 && pItems.some((it) => !it["已給檔"]));
+      if (!hasTodoFile) return false;
+    }
+
+    if (state.filterTodoPrint) {
+      const hasTodoPrint =
+        pItems.some((it) => it["需印刷"] && !it["已印刷"]) ||
+        (!isClosed && pItems.length > 0 && pItems.some((it) => !it["已印刷"]));
+      if (!hasTodoPrint) return false;
+    }
+
     if (state.filterClient === "__NONE__" && p["窗口名稱"]) return false;
-    if (state.filterClient && state.filterClient !== "__NONE__" && p["窗口名稱"] !== state.filterClient) return false;
+    if (state.filterClient && state.filterClient !== "__NONE__" && p["窗口名稱"] !== state.filterClient) {
+      return false;
+    }
+
+    if (state.filterYear && getProjectYear(p) !== state.filterYear) return false;
+
     if (kw) {
-      const pItems = getProjectItems(p["Project_ID"]);
       const hay = [
-        p["Project_ID"],
+        pid,
         p["案件名稱"],
         p["窗口名稱"],
         p["公司抬頭"],
@@ -428,10 +596,51 @@ function getFilteredProjects() {
     }
     return true;
   });
+
+  // 智能排序
+  filtered.sort((a, b) => {
+    if (state.sortBy === "deadline") {
+      const aClosed = closedSet.has(a["案件進度"]) ? 1 : 0;
+      const bClosed = closedSet.has(b["案件進度"]) ? 1 : 0;
+      if (aClosed !== bClosed) return aClosed - bClosed;
+
+      if (!aClosed) {
+        const ad = a["預計死線"] || "";
+        const bd = b["預計死線"] || "";
+        if (ad && bd) return ad.localeCompare(bd);
+        if (ad && !bd) return -1;
+        if (!ad && bd) return 1;
+        return (b["接案日期"] || "").localeCompare(a["接案日期"] || "");
+      }
+      const ac = a["結案日期"] || a["接案日期"] || "";
+      const bc = b["結案日期"] || b["接案日期"] || "";
+      return bc.localeCompare(ac);
+    }
+
+    if (state.sortBy === "start_desc") {
+      const ad = a["接案日期"] || "0000-00-00";
+      const bd = b["接案日期"] || "0000-00-00";
+      return bd.localeCompare(ad);
+    }
+    if (state.sortBy === "start_asc") {
+      const ad = a["接案日期"] || "9999-99-99";
+      const bd = b["接案日期"] || "9999-99-99";
+      return ad.localeCompare(bd);
+    }
+    if (state.sortBy === "quote_desc") {
+      return num(b["實際對外報價"]) - num(a["實際對外報價"]);
+    }
+    if (state.sortBy === "unpaid_desc") {
+      return computePayInfo(b).balance - computePayInfo(a).balance;
+    }
+    return 0;
+  });
+
+  return filtered;
 }
 
 function renderProjectsView() {
-  const list = getFilteredProjects();
+  const list = getFilteredAndSortedProjects();
   $("modeListBtn").classList.toggle("active", state.subMode === "list");
   $("modeKanbanBtn").classList.toggle("active", state.subMode === "kanban");
   $("modePricingBtn").classList.toggle("active", state.subMode === "pricing");
@@ -447,21 +656,19 @@ function renderProjectsView() {
 
 function renderDeliveryButton(it, type) {
   const isFile = type === "file";
-  const need = !!(isFile ? it["需給檔"] : it["需印刷"]);
   const done = !!(isFile ? it["已給檔"] : it["已印刷"]);
-  const cls = done ? "done" : need ? "pending" : "";
   const ico = isFile ? "file-check" : "printer";
   const label = isFile ? "交檔" : "印刷";
 
   return `
-    <button class="deliv-tag ${cls}" type="button" data-deliv-id="${esc(it["Item_ID"])}" data-deliv-type="${type}">
-      ${svgIcon(ico, "ico ico-sm")}
+    <button class="deliv-tag ${done ? "done" : ""}" type="button" data-deliv-id="${esc(it["Item_ID"])}" data-deliv-type="${type}">
+      ${svgIcon(ico, "ico")}
       <span>${label}</span>
     </button>
   `;
 }
 
-function renderGroupedItemsHtml(projectId, showActions = false) {
+function renderGroupedItemsHtml(projectId, showActions = false, kw = "") {
   const pItems = getProjectItems(projectId);
   if (!pItems.length) {
     return `<div class="empty-state" style="padding:18px;">尚無設計細項</div>`;
@@ -485,7 +692,7 @@ function renderGroupedItemsHtml(projectId, showActions = false) {
       const rows = groups.get(zKey);
       const doneCnt = rows.filter((it) => it["是否完成"]).length;
       const sum = rows.reduce((a, it) => a + (num(it["內部估計費用"]) || num(it["數量"]) * num(it["單價"])), 0);
-      const title = zKey || "主案細項";
+      const titleHtml = zKey ? highlightText(zKey, kw) : "主案細項";
 
       const lines = rows
         .map((it) => {
@@ -499,8 +706,8 @@ function renderGroupedItemsHtml(projectId, showActions = false) {
             <div class="item-line ${it["是否完成"] ? "done" : ""}">
               <input class="item-check" type="checkbox" data-toggle-item="${esc(it["Item_ID"])}" ${it["是否完成"] ? "checked" : ""} />
               <div class="item-body">
-                <span class="item-title">${esc(it["細項名稱"])}</span>
-                ${it["規格與備註"] ? `<span class="item-note">${esc(it["規格與備註"])}</span>` : ""}
+                <span class="item-title">${highlightText(it["細項名稱"], kw)}</span>
+                ${it["規格與備註"] ? `<span class="item-note">${highlightText(it["規格與備註"], kw)}</span>` : ""}
                 ${
                   it["完稿圖檔雲端連結"]
                     ? `<a href="${esc(it["完稿圖檔雲端連結"])}" target="_blank" rel="noopener" style="margin-left:8px;font-size:11.5px;">完稿</a>`
@@ -526,7 +733,7 @@ function renderGroupedItemsHtml(projectId, showActions = false) {
       return `
         <div class="zone-group">
           <div class="zone-head">
-            <span>${esc(title)}</span>
+            <span>${titleHtml}</span>
             <span class="num">${doneCnt}/${rows.length} · ${fmtMoney(sum)}</span>
           </div>
           ${lines}
@@ -539,9 +746,11 @@ function renderGroupedItemsHtml(projectId, showActions = false) {
 function renderProjectRows(list) {
   const body = $("projectsListBody");
   if (!list.length) {
-    body.innerHTML = `<div class="empty-state">沒有符合條件的案件</div>`;
+    body.innerHTML = `<div class="empty-state">沒有符合目前條件的案件</div>`;
     return;
   }
+
+  const kw = state.searchQuery.trim();
 
   body.innerHTML = list
     .map((p) => {
@@ -550,7 +759,10 @@ function renderProjectRows(list) {
       const pay = computePayInfo(p);
       const pItems = getProjectItems(pid);
       const doneCnt = pItems.filter((it) => it["是否完成"]).length;
-      const expanded = state.expandedIds.has(pid);
+
+      // 搜尋時自動展開符合條件的手風琴
+      const autoExpanded = kw.length > 0 && pItems.length > 0;
+      const expanded = autoExpanded || state.expandedIds.has(pid);
 
       const est = num(p["細項估價加總"]);
       const quote = num(p["實際對外報價"]);
@@ -585,19 +797,19 @@ function renderProjectRows(list) {
 
             <div class="proj-name-cell" data-open-drawer="${esc(pid)}">
               <div class="proj-name-line">
-                <span class="proj-name-text">${esc(p["案件名稱"])}</span>
+                <span class="proj-name-text">${highlightText(p["案件名稱"], kw)}</span>
                 ${overAmt > 0 ? `<span class="over-alert num">超支 +$${Math.round(overAmt).toLocaleString("en-US")}</span>` : ""}
               </div>
               <div class="proj-meta-sub">
                 <span class="num">${esc(pid)}</span>
                 ${pItems.length ? `<span class="num">${doneCnt}/${pItems.length} 細項</span>` : `<span>單件</span>`}
-                ${p["請款單紀錄"] ? `<span>已開請款</span>` : ""}
+                ${p["客戶討論備註"] && kw ? `<span>${highlightText(p["客戶討論備註"], kw)}</span>` : ""}
               </div>
             </div>
 
             <div style="min-width:0;font-size:12.5px;">
-              <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p["窗口名稱"] || "—")}</div>
-              <div style="font-size:11.5px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p["公司抬頭"] || "")}</div>
+              <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${highlightText(p["窗口名稱"] || "—", kw)}</div>
+              <div style="font-size:11.5px;color:var(--ink-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${highlightText(p["公司抬頭"] || "", kw)}</div>
             </div>
 
             <div class="status-wrap">
@@ -608,23 +820,26 @@ function renderProjectRows(list) {
               ${popHtml}
             </div>
 
-            <div class="inline-edit-cell num" data-inline-money="${esc(pid)}" data-field="實際對外報價" title="雙擊原地修改報價">
+            <div class="inline-edit-cell num" data-inline-money="${esc(pid)}" data-field="實際對外報價" title="雙擊修改報價">
               ${fmtMoney(p["實際對外報價"], true)}
             </div>
 
-            <div class="inline-edit-cell num" data-inline-money="${esc(pid)}" data-field="已收款項" title="雙擊原地修改實收" style="color:${num(p["已收款項"]) > 0 ? "var(--st-done)" : "var(--ink-muted)"};">
+            <div class="inline-edit-cell num" data-inline-money="${esc(pid)}" data-field="已收款項" title="雙擊修改實收">
               ${fmtMoney(p["已收款項"])}
             </div>
 
             <div>
-              <span class="pay-tag ${pay.cls} num">${esc(pay.label)}</span>
+              <span class="pay-tag ${pay.cls} num">
+                <span class="dot-6" style="background:${pay.dot};"></span>
+                <span>${esc(pay.label)}</span>
+              </span>
             </div>
 
             <div>
-              <button class="inline-date-btn num" type="button" data-inline-date="${esc(pid)}" title="點擊選取死線日期">
+              <button class="inline-date-btn num" type="button" data-inline-date="${esc(pid)}" title="點擊選取日期">
                 ${svgIcon("calendar")}
                 <span>${displayDate || "排期"}</span>
-                ${isCalOn ? `<span class="cal-indicator" title="已排入日曆"></span>` : ""}
+                ${isCalOn ? `<span class="dot-6" style="background:var(--st-done);" title="已排入日曆"></span>` : ""}
               </button>
             </div>
 
@@ -635,7 +850,7 @@ function renderProjectRows(list) {
             </div>
           </div>
 
-          ${pItems.length ? `<div class="proj-children">${renderGroupedItemsHtml(pid, false)}</div>` : ""}
+          ${pItems.length ? `<div class="proj-children">${renderGroupedItemsHtml(pid, false, kw)}</div>` : ""}
         </div>
       `;
     })
@@ -659,8 +874,8 @@ function renderKanbanBoard(list) {
               return `
                 <div class="kanban-card ${pay.isSettled ? "settled" : ""}" data-open-drawer="${esc(p["Project_ID"])}">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:6px;">
-                    <span style="font-size:11px;color:var(--ink-muted);">${esc([p["窗口名稱"], p["公司抬頭"]].filter(Boolean).join(" / ") || "未指定")}</span>
-                    <span class="pay-tag ${pay.cls} num">${esc(pay.label)}</span>
+                    <span style="font-size:11px;color:var(--ink-secondary);">${esc([p["窗口名稱"], p["公司抬頭"]].filter(Boolean).join(" / ") || "未指定")}</span>
+                    <span class="pay-tag ${pay.cls} num"><span class="dot-6" style="background:${pay.dot};"></span>${esc(pay.label)}</span>
                   </div>
                   <div style="font-weight:500;margin-bottom:8px;">${esc(p["案件名稱"])}</div>
                   <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-secondary);">
@@ -679,9 +894,9 @@ function renderKanbanBoard(list) {
             <span style="display:inline-flex;align-items:center;gap:6px;">
               <span class="dot-6" style="background:${esc(col)};"></span>
               <span>${esc(name)}</span>
-              <span class="num" style="color:var(--ink-muted);font-size:11.5px;">${colItems.length}</span>
+              <span class="num" style="color:var(--ink-secondary);font-size:11.5px;">${colItems.length}</span>
             </span>
-            <span class="num" style="font-size:11.5px;color:var(--ink-muted);">${fmtMoney(sum)}</span>
+            <span class="num" style="font-size:11.5px;color:var(--ink-secondary);">${fmtMoney(sum)}</span>
           </div>
           ${cards}
         </div>
@@ -691,16 +906,17 @@ function renderKanbanBoard(list) {
 }
 
 function renderPricingTable() {
-  const kw = ($("projectSearch").value || "").trim().toLowerCase();
+  const kw = state.searchQuery.trim();
+  const kwLower = kw.toLowerCase();
   const pMap = new Map(state.projects.map((p) => [p["Project_ID"], p]));
 
   const filtered = state.items.filter((it) => {
-    if (!kw) return true;
+    if (!kwLower) return true;
     const p = pMap.get(it["Project_ID"]);
     return [it["細項名稱"], it["所屬分區"], it["規格與備註"], p ? p["案件名稱"] : ""]
       .join(" ")
       .toLowerCase()
-      .includes(kw);
+      .includes(kwLower);
   });
 
   const prices = filtered
@@ -718,11 +934,11 @@ function renderPricingTable() {
           const cost = num(it["內部估計費用"]) || num(it["數量"]) * num(it["單價"]);
           return `
             <tr style="cursor:pointer;" data-open-drawer="${esc(it["Project_ID"])}">
-              <td style="font-weight:500;">${esc(it["細項名稱"])}</td>
-              <td>${esc(p ? p["案件名稱"] : "")}</td>
-              <td style="color:var(--ink-secondary);">${esc(it["所屬分區"] || "—")}</td>
+              <td style="font-weight:500;">${highlightText(it["細項名稱"], kw)}</td>
+              <td>${highlightText(p ? p["案件名稱"] : "", kw)}</td>
+              <td style="color:var(--ink-secondary);">${highlightText(it["所屬分區"] || "—", kw)}</td>
               <td class="num" style="text-align:right;">${cost ? fmtMoney(cost) : "—"}</td>
-              <td style="color:var(--ink-secondary);">${esc(it["規格與備註"] || "—")}</td>
+              <td style="color:var(--ink-secondary);">${highlightText(it["規格與備註"] || "—", kw)}</td>
               <td onclick="event.stopPropagation()">
                 <div style="display:flex;gap:5px;">
                   ${renderDeliveryButton(it, "file")}
@@ -833,6 +1049,7 @@ function renderDrawerCalendarControls(p) {
   } else if (isCalOn) {
     wrap.innerHTML = `
       <button id="cancelCalBtn" class="btn btn-sm cal-action-btn synced" type="button">
+        <span class="dot-6" style="background:var(--st-done);"></span>
         <span class="default-label">日曆：已排入</span>
         <span class="hover-label">取消同步</span>
       </button>
@@ -851,7 +1068,7 @@ function renderDrawerContent(pid) {
   const pay = computePayInfo(p);
   $("drawerProjectTitle").textContent = p["案件名稱"];
   $("drawerPayBadge").className = `pay-tag ${pay.cls} num`;
-  $("drawerPayBadge").textContent = pay.label;
+  $("drawerPayBadge").innerHTML = `<span class="dot-6" style="background:${pay.dot};"></span><span>${esc(pay.label)}</span>`;
 
   $("dName").value = p["案件名稱"] || "";
   $("dContact").value = p["窗口名稱"] || "";
@@ -926,7 +1143,7 @@ function openMiniCal(anchorEl, currentVal, onPick) {
   const pop = $("miniCal");
   pop.classList.add("open");
   const rect = anchorEl.getBoundingClientRect();
-  const w = 264;
+  const w = 260;
   const h = 290;
   let left = rect.left;
   let top = rect.bottom + 6;
@@ -966,17 +1183,11 @@ function renderMiniCalDays() {
   $("mcalDays").innerHTML = html;
 }
 
-// ==================== 2. 業績財報（含直通請款單） ====================
-
-function getProjectYear(p) {
-  const ds = p["接案日期"] || p["結案日期"] || p["預計死線"] || "";
-  const m = ds.match(/^(\d{4})/);
-  return m ? m[1] : "未填";
-}
+// ==================== 2. 業績財報 ====================
 
 function getReportProjects() {
   return state.projects.filter((p) => {
-    const y = getProjectYear(p);
+    const y = getProjectYear(p) || "未填";
     if (state.reportYears.size && !state.reportYears.has(y)) return false;
     if (state.reportClients.size) {
       const m1 = p["窗口名稱"] && state.reportClients.has(p["窗口名稱"]);
@@ -989,7 +1200,7 @@ function getReportProjects() {
 }
 
 function renderReportsView() {
-  const years = Array.from(new Set(state.projects.map(getProjectYear))).sort().reverse();
+  const years = Array.from(new Set(state.projects.map((p) => getProjectYear(p) || "未填"))).sort().reverse();
   $("reportYearChips").innerHTML =
     `<button class="chip ${state.reportYears.size === 0 ? "active" : ""}" type="button" data-rep-year="__ALL__">全部</button>` +
     years
@@ -1015,12 +1226,11 @@ function renderReportsView() {
 
   $("reportSummaryStrip").innerHTML = `
     <div class="rep-metric"><small>成交業績</small><strong class="num">${fmtMoney(totalQ)}</strong></div>
-    <div class="rep-metric"><small>已實收</small><strong class="num" style="color:var(--st-done);">${fmtMoney(totalP)}</strong></div>
-    <div class="rep-metric"><small>未收餘額</small><strong class="num" style="color:var(--st-pending);">${fmtMoney(totalU)}</strong></div>
+    <div class="rep-metric"><small>已實收</small><strong class="num">${fmtMoney(totalP)}</strong></div>
+    <div class="rep-metric"><small>未收餘額</small><strong class="num">${fmtMoney(totalU)}</strong></div>
     <div class="rep-metric"><small>平均客單</small><strong class="num">${fmtMoney(avg)}</strong></div>
   `;
 
-  // 客戶排行長條
   const map = new Map();
   list.forEach((p) => {
     const k = p["公司抬頭"] || p["窗口名稱"] || "未分類";
@@ -1040,7 +1250,7 @@ function renderReportsView() {
           return `
             <div class="rank-item">
               <div class="rank-top">
-                <span>${esc(name)} <span style="color:var(--ink-muted);" class="num">${info.cnt}件</span></span>
+                <span>${esc(name)} <span style="color:var(--ink-secondary);" class="num">${info.cnt}件</span></span>
                 <span class="num">${fmtMoney(info.amt)} · ${share}%</span>
               </div>
               <div class="rank-track"><div class="rank-fill" style="width:${pct}%;"></div></div>
@@ -1050,7 +1260,6 @@ function renderReportsView() {
         .join("")
     : `<div class="empty-state">無資料</div>`;
 
-  // 1–12 月 SVG 趨勢圖
   const mQ = new Array(12).fill(0);
   const mP = new Array(12).fill(0);
   list.forEach((p) => {
@@ -1072,10 +1281,10 @@ function renderReportsView() {
   const slot = (svgW - 24) / 12;
   const bw = Math.min(18, slot * 0.48);
   const isDark = state.theme === "dark";
-  const txtCol = isDark ? "#8E8E93" : "#6E6E73";
-  const lineCol = isDark ? "#27272A" : "#E4E4E0";
-  const barQCol = isDark ? "rgba(111,147,168,0.42)" : "rgba(91,122,140,0.32)";
-  const barPCol = isDark ? "#608F6E" : "#4D7358";
+  const txtCol = isDark ? "#8E8E93" : "#71717A";
+  const lineCol = isDark ? "#26262A" : "#E4E4E7";
+  const barQCol = isDark ? "#38383F" : "#D4D4D8";
+  const barPCol = isDark ? "#FAFAFA" : "#09090B";
 
   let bars = "";
   for (let i = 0; i < 12; i++) {
@@ -1100,7 +1309,6 @@ function renderReportsView() {
     </svg>
   `;
 
-  // 明細表與未收勾選
   const unpaidInList = list.filter((p) => computePayInfo(p).balance > 0);
   $("reportTableCount").textContent = `${list.length} 筆 · 未收 ${unpaidInList.length} 筆`;
 
@@ -1118,16 +1326,16 @@ function renderReportsView() {
           return `
             <tr>
               <td class="no-print">
-                <input type="checkbox" data-rep-check="${esc(p["Project_ID"])}" ${checked ? "checked" : ""} style="accent-color:var(--st-done);" />
+                <input type="checkbox" data-rep-check="${esc(p["Project_ID"])}" ${checked ? "checked" : ""} style="accent-color:var(--ink-primary);" />
               </td>
               <td class="num" style="color:var(--ink-secondary);">${esc(p["接案日期"] || "—")}</td>
               <td style="font-weight:500;cursor:pointer;" data-open-drawer="${esc(p["Project_ID"])}">${esc(p["案件名稱"])}</td>
               <td>${esc([p["窗口名稱"], p["公司抬頭"]].filter(Boolean).join(" / ") || "—")}</td>
               <td><span class="status-tag" style="cursor:default;"><span class="dot-6" style="background:${esc(st["色標"])};"></span>${esc(st["進度名稱"])}</span></td>
-              <td><span class="pay-tag ${pay.cls} num">${esc(pay.label)}</span></td>
+              <td><span class="pay-tag ${pay.cls} num"><span class="dot-6" style="background:${pay.dot};"></span>${esc(pay.label)}</span></td>
               <td class="num" style="text-align:right;">${fmtMoney(p["實際對外報價"], true)}</td>
-              <td class="num" style="text-align:right;color:var(--st-done);">${fmtMoney(p["已收款項"])}</td>
-              <td class="num" style="text-align:right;color:${pay.balance > 0 ? "var(--st-pending)" : "var(--ink-muted)"};">${fmtMoney(pay.balance)}</td>
+              <td class="num" style="text-align:right;">${fmtMoney(p["已收款項"])}</td>
+              <td class="num" style="text-align:right;color:${pay.balance > 0 ? "var(--ink-primary)" : "var(--ink-secondary)"};">${fmtMoney(pay.balance)}</td>
             </tr>
           `;
         })
@@ -1138,13 +1346,8 @@ function renderReportsView() {
 function handoffReportToInvoice() {
   const list = getReportProjects();
   let targets = list.filter((p) => state.reportCheckedIds.has(p["Project_ID"]));
-  if (!targets.length) {
-    targets = list.filter((p) => computePayInfo(p).balance > 0);
-  }
-  if (!targets.length) {
-    showToast("目前篩選條件中沒有未收款案件", "warning");
-    return;
-  }
+  if (!targets.length) targets = list.filter((p) => computePayInfo(p).balance > 0);
+  if (!targets.length) return showToast("目前篩選條件中沒有未收款案件", "warning");
 
   state.invSelectedIds = new Set(targets.map((p) => p["Project_ID"]));
   state.invMergeByProject = targets.length > 1;
@@ -1281,10 +1484,10 @@ function renderInvoiceChecklist() {
           const checked = state.invSelectedIds.has(pid);
           return `
             <label style="display:flex;align-items:flex-start;gap:7px;padding:6px;border-radius:4px;cursor:pointer;${checked ? "background:var(--bg-active);" : ""}">
-              <input type="checkbox" data-inv-check="${esc(pid)}" ${checked ? "checked" : ""} style="margin-top:2px;accent-color:var(--st-done);" />
+              <input type="checkbox" data-inv-check="${esc(pid)}" ${checked ? "checked" : ""} style="margin-top:2px;accent-color:var(--ink-primary);" />
               <div style="flex:1;min-width:0;font-size:12px;">
                 <div style="font-weight:500;">${esc(p["案件名稱"])}</div>
-                <div style="color:var(--ink-muted);display:flex;justify-content:space-between;">
+                <div style="color:var(--ink-secondary);display:flex;justify-content:space-between;">
                   <span>${esc([p["窗口名稱"], p["公司抬頭"]].filter(Boolean).join(" / ") || "未指定")}</span>
                   <span class="num">${fmtMoney(p["實際對外報價"], true)}</span>
                 </div>
@@ -1297,17 +1500,17 @@ function renderInvoiceChecklist() {
 }
 
 function drawBuiltinBackdrop(ctx, w, h) {
-  ctx.fillStyle = "#faf9f6";
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = "#d4d4ce";
+  ctx.strokeStyle = "#d4d4d8";
   ctx.lineWidth = 1.5;
   ctx.strokeRect(44, 44, w - 88, h - 88);
 
-  ctx.fillStyle = "#1c1c1e";
+  ctx.fillStyle = "#09090b";
   ctx.textAlign = "right";
   ctx.font = '600 26px "Noto Serif TC", "PMingLiU", serif';
   ctx.fillText("宅在家 × 企劃設計", w - 92, 114);
-  ctx.fillStyle = "#6e6e73";
+  ctx.fillStyle = "#71717a";
   ctx.font = '400 13px "Inter", sans-serif';
   ctx.fillText("MARCOM & DESIGN  ·  請款單", w - 92, 140);
 
@@ -1331,14 +1534,14 @@ function drawBuiltinBackdrop(ctx, w, h) {
     ctx.fillText("備註", (c.remarkX / 100) * w, hy);
   }
 
-  ctx.strokeStyle = "#27272a";
+  ctx.strokeStyle = "#09090b";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(sx, sy - rh * 0.45);
   ctx.lineTo(ex, sy - rh * 0.45);
   ctx.stroke();
 
-  ctx.strokeStyle = "#dcdcd6";
+  ctx.strokeStyle = "#e4e4e7";
   ctx.lineWidth = 1;
   for (let i = 0; i < 8; i++) {
     const y = sy + i * rh + rh * 0.28;
@@ -1388,8 +1591,7 @@ function renderInvoiceCanvas() {
   const pager = $("invPaginationBar");
 
   if (rows.length > 8) {
-    pill.className = "pay-tag pending num";
-    pill.textContent = `${rows.length} / 8 超限`;
+    pill.innerHTML = `<span class="dot-6" style="background:var(--st-pending);"></span><span>${rows.length} / 8 超限</span>`;
     banner.style.display = "block";
     banner.innerHTML = `
       <div style="margin-bottom:6px;">目前 ${rows.length} 列，超過 8 列上限</div>
@@ -1399,8 +1601,7 @@ function renderInvoiceCanvas() {
       </div>
     `;
   } else {
-    pill.className = "pay-tag settled num";
-    pill.textContent = `${rows.length} / 8`;
+    pill.innerHTML = `<span class="dot-6" style="background:var(--st-done);"></span><span>${rows.length} / 8</span>`;
     banner.style.display = "none";
   }
 
@@ -1415,7 +1616,7 @@ function renderInvoiceCanvas() {
 
   const visible = rows.length > 8 && state.invPaginate ? rows.slice((state.invPage - 1) * 8, state.invPage * 8) : rows.slice(0, 8);
   const serif = '"Noto Serif TC", "PMingLiU", "新細明體", serif';
-  ctx.fillStyle = "#1c1c1e";
+  ctx.fillStyle = "#09090b";
   ctx.textBaseline = "alphabetic";
 
   const title = ($("invDocTitle").value || "").trim();
@@ -1574,8 +1775,12 @@ function renderClientsView() {
             <div>${esc(c["預設付款條件"] || "")}</div>
           </td>
           <td class="num" style="text-align:right;">${rel.length} 件 · ${fmtMoney(sumQ)}</td>
-          <td class="num" style="text-align:right;color:${unpaid > 0 ? "var(--st-pending)" : "var(--st-done)"};">
-            ${unpaid > 0 ? fmtMoney(unpaid) : "已結清"}
+          <td class="num" style="text-align:right;">
+            ${
+              unpaid > 0
+                ? `<span class="pay-tag num"><span class="dot-6" style="background:var(--st-pending);"></span>${fmtMoney(unpaid)}</span>`
+                : `<span class="pay-tag"><span class="dot-6" style="background:var(--st-done);"></span>已結清</span>`
+            }
           </td>
           <td style="text-align:right;">
             <div style="display:inline-flex;gap:5px;">
@@ -2125,12 +2330,50 @@ function switchView(view) {
   window.scrollTo({ top: 0 });
 }
 
+function resetAllFilters() {
+  state.searchQuery = "";
+  state.filterStatus = "";
+  state.filterPay = "";
+  state.filterUnpaidOnly = false;
+  state.filterTodoFile = false;
+  state.filterTodoPrint = false;
+  state.filterClient = "";
+  state.filterYear = "";
+  $("projectSearch").value = "";
+  $("filterClient").value = "";
+  $("filterYear").value = "";
+  renderSidebarFilters();
+  syncFilterStripUI();
+  renderProjectsView();
+}
+
 function bindEvents() {
   $("authForm").addEventListener("submit", handleLogin);
   document.querySelectorAll(".nav-btn, .mnav-btn").forEach((b) => {
     b.addEventListener("click", () => switchView(b.dataset.view));
   });
 
+  // 品牌 LOGO 互動（點擊左上角開啟快速更換 Modal ＋ 偏好設定同步）
+  $("brandLogoBtn").addEventListener("click", () => {
+    $("logoModalUrlInput").value = state.logoSrc && /^https?:\/\//i.test(state.logoSrc) ? state.logoSrc : "";
+    openModal("logoModal");
+  });
+  $("logoFileUpload").addEventListener("change", (e) => handleLogoFileInput(e.target.files[0]));
+  $("logoModalFileUpload").addEventListener("change", (e) => handleLogoFileInput(e.target.files[0]));
+  $("applyLogoUrlBtn").addEventListener("click", () => {
+    const u = $("logoUrlInput").value.trim();
+    if (u) applyLogoDataOrUrl(u);
+  });
+  $("logoModalApplyUrlBtn").addEventListener("click", () => {
+    const u = $("logoModalUrlInput").value.trim();
+    if (u) applyLogoDataOrUrl(u);
+  });
+  $("resetLogoBtn").addEventListener("click", resetBrandLogo);
+  $("modalResetLogoBtn").addEventListener("click", resetBrandLogo);
+  $("prefLogoAutoInvert").addEventListener("change", (e) => setLogoAutoInvert(e.target.checked));
+  $("modalLogoAutoInvert").addEventListener("change", (e) => setLogoAutoInvert(e.target.checked));
+
+  // 主題與日曆色標
   $("themeToggleBtn").addEventListener("click", () => applyTheme(state.theme === "dark" ? "light" : "dark"));
   $("prefThemeSelect").addEventListener("change", (e) => applyTheme(e.target.value));
   $("prefCalColorSelect").addEventListener("change", (e) => {
@@ -2148,16 +2391,45 @@ function bindEvents() {
     }
   });
 
-  $("projectSearch").addEventListener("input", renderProjectsView);
+  // 即時搜尋、篩選開關與智能排序
+  $("projectSearch").addEventListener("input", (e) => {
+    state.searchQuery = e.target.value;
+    syncFilterStripUI();
+    renderProjectsView();
+  });
+  $("mobileFilterToggleBtn").addEventListener("click", () => {
+    $("filterStrip").classList.toggle("mobile-open");
+  });
+  $("toggleUnpaidOnly").addEventListener("click", () => {
+    state.filterUnpaidOnly = !state.filterUnpaidOnly;
+    syncFilterStripUI();
+    renderProjectsView();
+  });
+  $("toggleTodoFile").addEventListener("click", () => {
+    state.filterTodoFile = !state.filterTodoFile;
+    syncFilterStripUI();
+    renderProjectsView();
+  });
+  $("toggleTodoPrint").addEventListener("click", () => {
+    state.filterTodoPrint = !state.filterTodoPrint;
+    syncFilterStripUI();
+    renderProjectsView();
+  });
   $("filterClient").addEventListener("change", (e) => {
     state.filterClient = e.target.value;
+    syncFilterStripUI();
     renderProjectsView();
   });
-  $("filterStatusMobile").addEventListener("change", (e) => {
-    state.filterStatus = e.target.value;
-    renderSidebarFilters();
+  $("filterYear").addEventListener("change", (e) => {
+    state.filterYear = e.target.value;
+    syncFilterStripUI();
     renderProjectsView();
   });
+  $("sortSelect").addEventListener("change", (e) => {
+    state.sortBy = e.target.value;
+    renderProjectsView();
+  });
+  $("resetFiltersBtn").addEventListener("click", resetAllFilters);
 
   $("modeListBtn").addEventListener("click", () => {
     state.subMode = "list";
@@ -2206,7 +2478,7 @@ function bindEvents() {
   $("imUnitPrice").addEventListener("input", calcItemCost);
   $("itemForm").addEventListener("submit", handleSaveItem);
 
-  // 表單日期觸發微型月曆
+  // 微型月曆
   document.querySelectorAll(".date-trigger").forEach((inp) => {
     inp.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2411,13 +2683,23 @@ function bindEvents() {
       renderProjectsView();
     }
 
-    // 側邊欄快速篩選
+    // 頂部進度快篩膠囊
+    const qs = e.target.closest("[data-quick-status]");
+    if (qs) {
+      state.filterStatus = qs.dataset.quickStatus;
+      renderSidebarFilters();
+      syncFilterStripUI();
+      renderProjectsView();
+      return;
+    }
+
+    // 側邊欄篩選
     const sfSt = e.target.closest("[data-sf-status]");
     if (sfSt) {
       state.filterStatus = sfSt.dataset.sfStatus;
       switchView("projects");
       renderSidebarFilters();
-      populateSelects();
+      syncFilterStripUI();
       renderProjectsView();
       return;
     }
@@ -2426,21 +2708,14 @@ function bindEvents() {
       state.filterPay = sfPay.dataset.sfPay;
       switchView("projects");
       renderSidebarFilters();
+      syncFilterStripUI();
       renderProjectsView();
       return;
     }
 
-    // 抽屜日曆動態按鈕
-    if (e.target.closest("#syncCalBtn")) {
-      handleSyncCalendar();
-      return;
-    }
-    if (e.target.closest("#cancelCalBtn")) {
-      handleCancelCalendar();
-      return;
-    }
+    if (e.target.closest("#syncCalBtn")) return handleSyncCalendar();
+    if (e.target.closest("#cancelCalBtn")) return handleCancelCalendar();
 
-    // 列表原地展開細項
     const expBtn = e.target.closest("[data-toggle-exp]");
     if (expBtn) {
       const pid = expBtn.dataset.toggleExp;
@@ -2451,7 +2726,6 @@ function bindEvents() {
       return;
     }
 
-    // 列表原地日期點擊
     const inDate = e.target.closest("[data-inline-date]");
     if (inDate) {
       e.stopPropagation();
@@ -2461,7 +2735,6 @@ function bindEvents() {
       return;
     }
 
-    // 進度下拉
     const popBtn = e.target.closest("[data-open-status-pop]");
     if (popBtn) {
       e.stopPropagation();
@@ -2477,7 +2750,6 @@ function bindEvents() {
       return;
     }
 
-    // 交檔 / 印刷微標籤
     const deliv = e.target.closest("[data-deliv-id]");
     if (deliv) {
       e.stopPropagation();
@@ -2485,14 +2757,9 @@ function bindEvents() {
       return;
     }
 
-    // Modal 關閉
     const cm = e.target.closest("[data-close-modal]");
-    if (cm) {
-      closeModal(cm.dataset.closeModal);
-      return;
-    }
+    if (cm) return closeModal(cm.dataset.closeModal);
 
-    // 細項編輯／刪除
     const ei = e.target.closest("[data-edit-item]");
     if (ei) {
       const it = state.items.find((x) => x["Item_ID"] === ei.dataset.editItem);
@@ -2500,12 +2767,8 @@ function bindEvents() {
       return;
     }
     const di = e.target.closest("[data-delete-item]");
-    if (di) {
-      handleDeleteItem(di.dataset.deleteItem);
-      return;
-    }
+    if (di) return handleDeleteItem(di.dataset.deleteItem);
 
-    // 財報篩選
     const ry = e.target.closest("[data-rep-year]");
     if (ry) {
       const y = ry.dataset.repYear;
@@ -2524,7 +2787,6 @@ function bindEvents() {
       return;
     }
 
-    // 請款 8 列上限動作
     if (e.target.id === "invAutoMergeBtn") {
       state.invMergeByProject = true;
       state.invPage = 1;
@@ -2538,7 +2800,6 @@ function bindEvents() {
       return;
     }
 
-    // 客戶與標籤動作
     const cl = e.target.closest("[data-copy-line]");
     if (cl) return copyLineReconciliation(cl.dataset.copyLine);
     const ec = e.target.closest("[data-edit-client]");
@@ -2558,7 +2819,6 @@ function bindEvents() {
     const ds = e.target.closest("[data-delete-status]");
     if (ds) return handleDeleteStatus(ds.dataset.deleteStatus);
 
-    // 開啟右側詳情抽屜
     const od = e.target.closest("[data-open-drawer]");
     if (od) openDrawer(od.dataset.openDrawer);
   });
@@ -2590,17 +2850,33 @@ function bindEvents() {
     }
   });
 
+  // 快捷鍵：`/` 聚焦即時搜尋框、`ESC` 關閉彈窗與抽屜
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    closeMiniCal();
-    const openM = document.querySelectorAll(".modal-backdrop.open");
-    if (openM.length) openM.forEach((m) => m.classList.remove("open"));
-    else if (state.activeProjectId) closeDrawer();
+    const tag = (e.target && e.target.tagName) || "";
+    const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+
+    if (e.key === "/" && !inField && $("authOverlay").classList.contains("hidden")) {
+      e.preventDefault();
+      switchView("projects");
+      $("projectSearch").focus();
+      $("projectSearch").select();
+      return;
+    }
+
+    if (e.key === "Escape") {
+      closeMiniCal();
+      const openM = document.querySelectorAll(".modal-backdrop.open");
+      if (openM.length) openM.forEach((m) => m.classList.remove("open"));
+      else if (state.activeProjectId) closeDrawer();
+    }
   });
 }
 
 async function bootstrap() {
   applyTheme(state.theme);
+  renderBrandLogos();
+  probeLocalLogoFile();
+
   $("prefCalColorSelect").value = state.calColor;
   $("loginApiUrl").value = state.apiUrl;
   $("settingApiUrl").value = state.apiUrl;
