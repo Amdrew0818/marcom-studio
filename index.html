@@ -3,502 +3,540 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>宅在家 × 企劃設計 MARCOM &amp; DESIGN｜接案工作台</title>
+  <title>宅在家 × 企劃設計 MARCOM &amp; DESIGN</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 
-  <!-- ==================== 登入驗證畫面 ==================== -->
+  <!-- ==================== 登入驗證 ==================== -->
   <div id="authOverlay" class="auth-overlay">
     <div class="auth-card">
       <div class="auth-brand">
-        <div class="brand-mark">宅</div>
-        <div>
-          <h1>宅在家 × 企劃設計</h1>
-          <p>MARCOM &amp; DESIGN</p>
-        </div>
+        <h1>宅在家 × 企劃設計</h1>
+        <p>MARCOM &amp; DESIGN</p>
       </div>
-
       <form id="authForm">
         <div class="form-group">
-          <label for="loginApiUrl">雲端資料庫連線網址</label>
-          <input id="loginApiUrl" class="input" type="url" required placeholder="請貼上部署完成後的雲端網址" />
+          <label for="loginApiUrl">雲端連線網址</label>
+          <input id="loginApiUrl" class="input" type="url" required />
         </div>
         <div class="form-group">
-          <label for="loginToken">專屬通行密碼</label>
-          <input id="loginToken" class="input" type="password" required placeholder="請輸入您的專屬密碼" autocomplete="current-password" />
+          <label for="loginToken">通行密碼</label>
+          <input id="loginToken" class="input" type="password" required autocomplete="current-password" />
         </div>
-        <div class="form-group" style="display:flex;align-items:center;gap:8px;margin-bottom:20px;">
-          <input id="rememberLogin" type="checkbox" checked style="width:16px;height:16px;accent-color:var(--sage);" />
-          <label for="rememberLogin" style="margin:0;font-weight:400;cursor:pointer;">在此裝置記住登入資訊，下次開啟自動進入</label>
+        <div class="form-group" style="display:flex;align-items:center;gap:8px;margin-bottom:18px;">
+          <input id="rememberLogin" type="checkbox" checked style="width:14px;height:14px;accent-color:var(--st-done);" />
+          <label for="rememberLogin" style="margin:0;cursor:pointer;">記住登入狀態</label>
         </div>
-        <button id="loginSubmitBtn" type="submit" class="btn btn-primary" style="width:100%;padding:11px;border-radius:13px;">
-          進入接案工作台
-        </button>
+        <button id="loginSubmitBtn" type="submit" class="btn btn-primary" style="width:100%;padding:9px;">進入系統</button>
         <div id="authError" class="auth-error"></div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== 主框架：macOS 側邊欄 ＋ 中央工作台 ==================== -->
-  <div class="app-shell">
+  <!-- ==================== 頂部導覽列 ＋ 單行精簡 KPI 數據條 ==================== -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-sq">宅</span>
+      <span class="brand-name">宅在家 × 企劃設計</span>
+      <span class="brand-sub">MARCOM &amp; DESIGN</span>
+    </div>
 
-    <!-- 左側毛玻璃側邊欄（桌機 >= 1024px） -->
-    <aside class="sidebar">
-      <div class="sidebar-brand">
-        <div class="brand-mark" style="width:38px;height:38px;font-size:15px;">宅</div>
-        <div>
-          <strong>宅在家 × 企劃設計</strong>
-          <span>MARCOM &amp; DESIGN</span>
-        </div>
+    <div class="topbar-right">
+      <div id="kpiInlineBar" class="kpi-inline-bar"></div>
+      <div class="topbar-tools">
+        <button id="refreshBtn" class="btn btn-ghost btn-icon" type="button" title="重新整理">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
+        <button id="themeToggleBtn" class="btn btn-ghost btn-icon" type="button" title="切換明暗主題">
+          <svg id="themeIcon" class="ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
       </div>
+    </div>
+  </header>
 
-      <nav class="sidebar-nav" aria-label="主導覽選單">
-        <button class="nav-item active" data-view="projects">
-          <span class="nav-icon">📋</span><span>案件總覽</span>
+  <div class="app-body">
+    <!-- ==================== 左側 220px 導覽與快速篩選欄 ==================== -->
+    <aside class="sidebar">
+      <div class="nav-section-label">工作區</div>
+      <nav class="nav-list">
+        <button class="nav-btn active" data-view="projects" type="button">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>案件總覽</span>
         </button>
-        <button class="nav-item" data-view="reports">
-          <span class="nav-icon">📊</span><span>業績財報</span>
+        <button class="nav-btn" data-view="reports" type="button">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>業績財報</span>
         </button>
-        <button class="nav-item" data-view="invoices">
-          <span class="nav-icon">🧾</span><span>請款單套版</span>
+        <button class="nav-btn" data-view="invoices" type="button">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>請款單套版</span>
         </button>
-        <button class="nav-item" data-view="clients">
-          <span class="nav-icon">🤝</span><span>窗口客戶庫</span>
+        <button class="nav-btn" data-view="clients" type="button">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>窗口客戶</span>
         </button>
-        <button class="nav-item" data-view="settings">
-          <span class="nav-icon">⚙️</span><span>系統偏好設定</span>
+        <button class="nav-btn" data-view="settings" type="button">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <span>偏好設定</span>
         </button>
       </nav>
 
+      <div class="sidebar-divider"></div>
+      <div class="nav-section-label">案件進度</div>
+      <div id="sidebarStatusFilters" class="sidebar-filter-list"></div>
+
+      <div class="sidebar-divider"></div>
+      <div class="nav-section-label">帳務狀態</div>
+      <div id="sidebarPayFilters" class="sidebar-filter-list"></div>
+
       <div class="sidebar-footer">
-        <div class="status-chip-bar">
-          <span class="pulse-dot"></span>
-          <span id="sidebarSyncText">等待連線中...</span>
+        <div class="conn-status">
+          <span class="conn-dot"></span>
+          <span id="sidebarSyncText" class="num">連線中</span>
         </div>
-        <button id="sidebarNewProjectBtn" class="btn btn-primary btn-sm" type="button" style="width:100%;">
-          ＋ 建立新案件
+        <button id="sidebarNewProjectBtn" class="btn btn-primary" type="button" style="width:100%;">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>新增案件</span>
         </button>
       </div>
     </aside>
 
-    <!-- 右側主內容區 -->
-    <div class="content-area">
-      <!-- 頂部毛玻璃狀態列 -->
-      <header class="top-header">
-        <div class="top-header-left">
-          <span class="mobile-brand-dot">宅</span>
-          <h1 id="currentPageTitle" class="page-heading">案件總覽</h1>
-        </div>
-        <div class="top-header-actions">
-          <button id="themeToggleBtn" class="btn btn-sm btn-pill" type="button" title="切換日照紙感／夜間對稿主題">
-            🌙 夜間對稿
-          </button>
-          <button id="refreshBtn" class="btn btn-sm btn-pill" type="button" title="重新讀取最新雲端資料">
-            ↻ 更新資料
-          </button>
-        </div>
-      </header>
+    <!-- ==================== 主工作區 ==================== -->
+    <main class="workspace">
 
-      <main class="main-inner">
-
-        <!-- ==================== 1. 案件總覽（主工作台） ==================== -->
-        <section id="view-projects" class="view-panel active">
-          <div id="kpiStrip" class="kpi-strip"></div>
-
-          <div class="toolbar">
-            <div class="toolbar-group">
-              <div class="search-wrap">
-                <span class="search-ico">🔍</span>
-                <input id="projectSearch" class="input" type="search" placeholder="搜尋案名、窗口、單位或細項..." />
-              </div>
-              <select id="filterStatus" class="select" style="width:auto;min-width:124px;border-radius:999px;">
-                <option value="">全部進度</option>
-              </select>
-              <select id="filterPayStatus" class="select" style="width:auto;min-width:124px;border-radius:999px;">
-                <option value="">全部帳務</option>
-                <option value="未請款">未請款</option>
-                <option value="待收款">待收款</option>
-                <option value="部分收款">部分收款</option>
-                <option value="已收款結清">已收款結清</option>
-              </select>
-              <select id="filterClient" class="select" style="width:auto;min-width:120px;border-radius:999px;">
-                <option value="">全部窗口</option>
-              </select>
-              <div class="segmented" role="group" aria-label="檢視切換">
-                <button id="modeAccordionBtn" class="active" type="button">卡片列表</button>
-                <button id="modeKanbanBtn" type="button">進度看板</button>
-                <button id="modePricingBtn" type="button">歷史單價</button>
-              </div>
+      <!-- ========== 1. 案件總覽 ========== -->
+      <section id="view-projects" class="view-panel active">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <div class="search-wrap">
+              <svg class="ico ico-sm search-ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="projectSearch" class="input" type="search" placeholder="搜尋案名、窗口、細項" />
             </div>
+            <select id="filterClient" class="select" style="width:auto;min-width:118px;">
+              <option value="">全部窗口</option>
+            </select>
+            <select id="filterStatusMobile" class="select" style="width:auto;min-width:106px;">
+              <option value="">全部進度</option>
+            </select>
+            <div class="segmented" role="group">
+              <button id="modeListBtn" class="active" type="button">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                <span>列表</span>
+              </button>
+              <button id="modeKanbanBtn" type="button">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+                <span>看板</span>
+              </button>
+              <button id="modePricingBtn" type="button">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+                <span>單價庫</span>
+              </button>
+            </div>
+          </div>
+          <button id="newProjectBtn" class="btn btn-primary" type="button">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>新增案件</span>
+          </button>
+        </div>
+
+        <!-- 瑞士網格手風琴案件列表 -->
+        <div id="projectsListFrame" class="grid-frame">
+          <div class="proj-table-head">
+            <span></span>
+            <span>案件名稱</span>
+            <span>窗口 / 單位</span>
+            <span>進度</span>
+            <span style="text-align:right;">報價</span>
+            <span style="text-align:right;">實收</span>
+            <span>帳務</span>
+            <span>死線 / 日曆</span>
+            <span></span>
+          </div>
+          <div id="projectsListBody"></div>
+        </div>
+
+        <!-- 看板視圖 -->
+        <div id="projectsKanbanWrap" class="kanban-grid" style="display:none;"></div>
+
+        <!-- 歷史單價庫視圖 -->
+        <div id="projectsPricingWrap" class="grid-frame" style="display:none;overflow:hidden;">
+          <div style="padding:10px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+            <span>歷史設計單價參考</span>
+            <span id="pricingStatsText" class="num" style="color:var(--ink-secondary);"></span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>細項名稱</th>
+                  <th>所屬案件</th>
+                  <th>分區</th>
+                  <th style="text-align:right;">內部估價</th>
+                  <th>規格備註</th>
+                  <th>交付</th>
+                </tr>
+              </thead>
+              <tbody id="pricingTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 2. 業績財報 ========== -->
+      <section id="view-reports" class="view-panel">
+        <div class="grid-frame no-print" style="padding:14px 16px;margin-bottom:14px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
             <div>
-              <button id="newProjectBtn" class="btn btn-primary btn-pill" type="button">＋ 新增案件</button>
+              <div style="font-size:11.5px;color:var(--ink-muted);margin-bottom:6px;">年度篩選</div>
+              <div id="reportYearChips" class="chip-row"></div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button id="exportReportCsvBtn" class="btn btn-sm" type="button">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>匯出 CSV</span>
+              </button>
+              <button id="printReportBtn" class="btn btn-sm" type="button">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <span>列印報表</span>
+              </button>
+            </div>
+          </div>
+          <div style="padding-top:10px;border-top:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span style="font-size:11.5px;color:var(--ink-muted);">窗口與客戶單位</span>
+              <div style="display:flex;gap:4px;">
+                <button id="reportSelectAllClients" class="btn btn-ghost btn-sm" type="button">全部</button>
+                <button id="reportClearClients" class="btn btn-ghost btn-sm" type="button">重設</button>
+              </div>
+            </div>
+            <div id="reportClientChips" class="chip-row"></div>
+          </div>
+        </div>
+
+        <div id="reportSummaryStrip" class="report-summary-strip"></div>
+
+        <div class="charts-grid">
+          <div class="chart-box">
+            <h3>客戶業績佔比排行</h3>
+            <div id="reportClientRankChart"></div>
+          </div>
+          <div class="chart-box">
+            <h3>月度接案趨勢</h3>
+            <div id="reportMonthlyTrendChart" style="overflow-x:auto;"></div>
+          </div>
+        </div>
+
+        <div class="grid-frame" style="overflow:hidden;">
+          <div style="padding:10px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:13px;font-weight:500;">對帳案件明細</span>
+            <span id="reportTableCount" class="num" style="font-size:12px;color:var(--ink-muted);"></span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:32px;" class="no-print">
+                    <input id="reportCheckAllUnpaid" type="checkbox" style="accent-color:var(--st-done);" title="勾選未收案件" />
+                  </th>
+                  <th>接案日</th>
+                  <th>案件名稱</th>
+                  <th>窗口 / 單位</th>
+                  <th>進度</th>
+                  <th>帳務</th>
+                  <th style="text-align:right;">報價</th>
+                  <th style="text-align:right;">實收</th>
+                  <th style="text-align:right;">餘額</th>
+                </tr>
+              </thead>
+              <tbody id="reportTableBody"></tbody>
+            </table>
+          </div>
+          <div class="no-print" style="padding:10px 14px;border-top:1px solid var(--border);background:var(--bg-subtle);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <span id="reportSelectedUnpaidHint" style="font-size:12px;color:var(--ink-secondary);"></span>
+            <button id="reportToInvoiceBtn" class="btn btn-primary btn-sm" type="button">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span>勾選未收案件開立請款單</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 3. 橫式請款單套版中心 ========== -->
+      <section id="view-invoices" class="view-panel">
+        <div class="invoice-grid">
+          <div class="inv-panel no-print">
+            <div class="form-group">
+              <label>套版模式</label>
+              <div class="segmented" style="width:100%;">
+                <button id="invModeABtn" class="active" type="button" style="flex:1;justify-content:center;">明細請款</button>
+                <button id="invModeBBtn" type="button" style="flex:1;justify-content:center;">統包請款</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>空白請款單底圖</label>
+              <div style="display:flex;gap:6px;">
+                <label for="invBgUpload" class="btn btn-sm" style="margin:0;cursor:pointer;flex:1;">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <span>載入底圖</span>
+                </label>
+                <input id="invBgUpload" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;" />
+                <button id="invBgResetBtn" class="btn btn-ghost btn-sm" type="button">預設</button>
+              </div>
+              <div id="invBgStatus" style="font-size:11px;color:var(--ink-muted);margin-top:4px;">使用內建橫式底圖</div>
+            </div>
+
+            <div class="form-group">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+                <label style="margin:0;">請款案件</label>
+                <select id="invClientFilter" class="select" style="width:auto;padding:3px 7px;font-size:11.5px;">
+                  <option value="">全部窗口</option>
+                </select>
+              </div>
+              <div id="invProjectChecklist" style="max-height:190px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px;background:var(--bg-subtle);"></div>
+            </div>
+
+            <div id="invLimitBanner" class="limit-banner" style="display:none;"></div>
+
+            <div class="form-group">
+              <label for="invDocTitle">請款標題</label>
+              <input id="invDocTitle" class="input" type="text" placeholder="匯出檔名與統包標題" />
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="invDate">請款日期</label>
+                <input id="invDate" class="input date-trigger num" type="text" readonly />
+              </div>
+              <div class="form-group">
+                <label for="invCompany">公司抬頭</label>
+                <input id="invCompany" class="input" type="text" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="invDefaultRemark">備註簡稱</label>
+              <input id="invDefaultRemark" class="input" type="text" />
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px;margin-top:12px;">
+              <button id="toggleCalibBtn" class="btn btn-sm" type="button">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+                <span>對齊校準</span>
+              </button>
+              <button id="exportInvoicePngBtn" class="btn btn-primary" type="button">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>匯出請款單</span>
+              </button>
+              <button id="markInvoicedBtn" class="btn btn-sm" type="button">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>標記請款</span>
+              </button>
             </div>
           </div>
 
-          <!-- 手風琴卡片列表 -->
-          <div id="projectsAccordionList" class="project-card-list"></div>
+          <div>
+            <div class="inv-stage">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span style="font-size:13px;font-weight:500;">橫式請款單預覽</span>
+                  <span id="invRowCountPill" class="pay-tag unbilled num">0 / 8</span>
+                </div>
+                <div id="invPaginationBar" style="display:none;align-items:center;gap:6px;">
+                  <button id="invPrevPageBtn" class="btn btn-sm" type="button">上頁</button>
+                  <span id="invPageLabel" class="num" style="font-size:12px;">1 / 1</span>
+                  <button id="invNextPageBtn" class="btn btn-sm" type="button">下頁</button>
+                </div>
+              </div>
+              <div id="invCanvasWrapper" class="inv-canvas-box">
+                <canvas id="invoiceCanvas" width="1600" height="1131"></canvas>
+                <div id="calibOverlay" class="calib-overlay"></div>
+              </div>
+            </div>
 
-          <!-- 進度看板 -->
-          <div id="projectsKanbanWrap" class="kanban-grid" style="display:none;"></div>
+            <div id="calibControlsPanel" class="grid-frame" style="display:none;padding:14px 16px;margin-top:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <span style="font-size:12.5px;font-weight:500;">拖曳定位點微調座標</span>
+                <button id="resetCalibBtn" class="btn btn-ghost btn-sm" type="button">重設座標</button>
+              </div>
+              <div class="form-grid-3" style="font-size:11.5px;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>行高 <span id="valRowH" class="num"></span>%</label>
+                  <input id="slRowH" type="range" min="3.5" max="9.5" step="0.1" style="width:100%;" />
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>字級 <span id="valFontSz" class="num"></span>px</label>
+                  <input id="slFontSz" type="range" min="16" max="40" step="1" style="width:100%;" />
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>標題 <span id="valTitleSz" class="num"></span>px</label>
+                  <input id="slTitleSz" type="range" min="24" max="64" step="1" style="width:100%;" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
-          <!-- 歷史單價速查 -->
-          <div id="projectsPricingWrap" class="surface-card" style="display:none;overflow:hidden;">
-            <div style="padding:14px 18px;border-bottom:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-              <strong>歷史設計細項與單價參考</strong>
-              <span id="pricingStatsText" style="font-size:12.5px;color:var(--ink-secondary);"></span>
+      <!-- ========== 4. 窗口客戶庫 ========== -->
+      <section id="view-clients" class="view-panel">
+        <div class="toolbar">
+          <span style="font-size:14px;font-weight:500;">窗口客戶名單</span>
+          <button id="newClientBtn" class="btn btn-primary" type="button">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>新增客戶</span>
+          </button>
+        </div>
+
+        <div class="grid-frame" style="overflow:hidden;">
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>窗口名稱</th>
+                  <th>公司抬頭</th>
+                  <th>備註簡稱</th>
+                  <th>聯絡與付款</th>
+                  <th style="text-align:right;">累計業績</th>
+                  <th style="text-align:right;">未收餘額</th>
+                  <th style="text-align:right;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="clientsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 5. 系統偏好設定 ========== -->
+      <section id="view-settings" class="view-panel">
+        <div class="form-grid-2" style="align-items:start;">
+          <div class="grid-frame" style="padding:16px;">
+            <div class="drawer-section-head">
+              <h3>進度標籤</h3>
+              <button id="newStatusBtn" class="btn btn-primary btn-sm" type="button">新增標籤</button>
             </div>
             <div class="table-scroll">
-              <table class="clean-table">
+              <table class="data-table">
                 <thead>
                   <tr>
-                    <th>細項名稱</th>
-                    <th>所屬案件</th>
-                    <th>所屬分區</th>
-                    <th style="text-align:right;">內部估價</th>
-                    <th>規格與備註</th>
-                    <th>交付狀態</th>
+                    <th>名稱</th>
+                    <th>排序</th>
+                    <th>自動結案日</th>
+                    <th style="text-align:right;">操作</th>
                   </tr>
                 </thead>
-                <tbody id="pricingTableBody"></tbody>
+                <tbody id="statusesTableBody"></tbody>
               </table>
             </div>
           </div>
-        </section>
 
-        <!-- ==================== 2. 業績財報（年度與客戶多維分析） ==================== -->
-        <section id="view-reports" class="view-panel">
-          <div class="surface-card no-print" style="padding:18px 22px;margin-bottom:18px;">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
-              <div>
-                <div style="font-size:12px;font-weight:700;color:var(--ink-secondary);margin-bottom:8px;">選擇統計年度（可複選）</div>
-                <div id="reportYearChips" class="filter-chips"></div>
-              </div>
-              <div style="display:flex;gap:8px;">
-                <button id="exportReportCsvBtn" class="btn btn-sm btn-pill" type="button">⬇ 匯出對帳報表 (CSV)</button>
-                <button id="printReportBtn" class="btn btn-sm btn-pill btn-slate" type="button">🖨️ 列印對帳報表</button>
-              </div>
-            </div>
-            <div style="padding-top:12px;border-top:1px solid var(--border-hairline);">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-                <span style="font-size:12px;font-weight:700;color:var(--ink-secondary);">選擇窗口／客戶單位（可複選）</span>
-                <div style="display:flex;gap:6px;">
-                  <button id="reportSelectAllClients" class="btn btn-ghost btn-sm" type="button">全選</button>
-                  <button id="reportClearClients" class="btn btn-ghost btn-sm" type="button">重設</button>
-                </div>
-              </div>
-              <div id="reportClientChips" class="filter-chips"></div>
-            </div>
-          </div>
-
-          <!-- 4 張財務摘要卡 -->
-          <div id="reportKpiGrid" class="kpi-strip"></div>
-
-          <!-- 兩張 Apple 極簡視覺化圖表 -->
-          <div class="charts-grid">
-            <div class="chart-card">
-              <h3>客戶業績貢獻排行</h3>
-              <div id="reportClientRankChart"></div>
-            </div>
-            <div class="chart-card">
-              <h3>1–12 月份接案業績趨勢</h3>
-              <div id="reportMonthlyTrendChart" class="svg-chart-wrap"></div>
-            </div>
-          </div>
-
-          <!-- 篩選後案件明細表 -->
-          <div class="surface-card" style="overflow:hidden;">
-            <div style="padding:16px 20px;border-bottom:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:15px;">對帳案件明細表</strong>
-              <span id="reportTableCount" style="font-size:12.5px;color:var(--ink-secondary);"></span>
-            </div>
-            <div class="table-scroll">
-              <table class="clean-table">
-                <thead>
-                  <tr>
-                    <th>接案日</th>
-                    <th>案件名稱</th>
-                    <th>窗口 / 單位</th>
-                    <th>進度</th>
-                    <th>帳務狀態</th>
-                    <th style="text-align:right;">對外報價</th>
-                    <th style="text-align:right;">已實收</th>
-                    <th style="text-align:right;">未收餘額</th>
-                  </tr>
-                </thead>
-                <tbody id="reportTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== 3. 橫式請款單套版中心 ==================== -->
-        <section id="view-invoices" class="view-panel">
-          <div class="invoice-studio-grid">
-            <!-- 左側控制面板 -->
-            <div class="surface-card no-print" style="padding:20px;">
-              <div class="form-group">
-                <label>請款單套版模式</label>
-                <div class="segmented" style="width:100%;">
-                  <button id="invModeABtn" class="active" type="button" style="flex:1;">模式 A｜多案合併明細</button>
-                  <button id="invModeBBtn" type="button" style="flex:1;">模式 B｜單案統包請款</button>
-                </div>
-              </div>
-
-              <!-- 空白底圖上傳 -->
-              <div class="form-group">
-                <label>空白請款單底圖（自動記憶於本機）</label>
-                <div style="display:flex;gap:8px;align-items:center;">
-                  <label for="invBgUpload" class="btn btn-sm" style="margin:0;cursor:pointer;flex:1;">🖼️ 載入本機底圖</label>
-                  <input id="invBgUpload" type="file" accept="image/png,image/jpeg,image/webp" style="display:none;" />
-                  <button id="invBgResetBtn" class="btn btn-sm btn-ghost" type="button" title="恢復內建橫式底圖">恢復預設</button>
-                </div>
-                <div id="invBgStatus" style="font-size:11.5px;color:var(--ink-muted);margin-top:5px;">目前使用內建「宅在家 × 企劃設計」橫式底圖</div>
-              </div>
-
-              <!-- 勾選要請款的案件 -->
-              <div class="form-group">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                  <label style="margin:0;">勾選請款案件</label>
-                  <select id="invClientFilter" class="select" style="width:auto;padding:4px 8px;font-size:12px;">
-                    <option value="">全部窗口</option>
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="grid-frame" style="padding:16px;">
+              <div class="drawer-section-head"><h3>外觀與日曆</h3></div>
+              <div class="form-grid-2">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="prefThemeSelect">介面色調</label>
+                  <select id="prefThemeSelect" class="select">
+                    <option value="light">暖灰紙感</option>
+                    <option value="dark">深炭建築灰</option>
                   </select>
                 </div>
-                <div id="invProjectChecklist" style="max-height:210px;overflow-y:auto;border:1px solid var(--border-hairline);border-radius:12px;padding:6px;background:var(--bg-subtle);"></div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="prefCalColorSelect">日曆色標</label>
+                  <select id="prefCalColorSelect" class="select">
+                    <option value="SAGE">苔綠</option>
+                    <option value="GRAY">岩灰</option>
+                  </select>
+                </div>
               </div>
+            </div>
 
-              <!-- 8 條橫線上限防呆提醒 -->
-              <div id="invLimitBanner" class="limit-alert-banner" style="display:none;"></div>
-
-              <!-- 請款欄位 -->
+            <div class="grid-frame" style="padding:16px;">
+              <div class="drawer-section-head"><h3>雲端連線</h3></div>
               <div class="form-group">
-                <label for="invDocTitle">匯出檔名標題（模式 B 亦印於左上角）</label>
-                <input id="invDocTitle" class="input" type="text" placeholder="例如：台日土砂災害" />
+                <label for="settingApiUrl">連線網址</label>
+                <input id="settingApiUrl" class="input" type="url" />
               </div>
-
-              <div class="form-grid-2">
-                <div class="form-group">
-                  <label for="invDate">請款日期（自動轉民國年）</label>
-                  <input id="invDate" class="input date-input-display" type="text" readonly placeholder="點此選擇日期" />
-                </div>
-                <div class="form-group">
-                  <label for="invCompany">Company 抬頭</label>
-                  <input id="invCompany" class="input" type="text" placeholder="自動帶入公司抬頭" />
-                </div>
-              </div>
-
               <div class="form-group">
-                <label for="invDefaultRemark">備註欄預設簡稱（自動帶入窗口簡稱）</label>
-                <input id="invDefaultRemark" class="input" type="text" placeholder="例如：台日協會" />
+                <label for="settingToken">通行密碼</label>
+                <input id="settingToken" class="input" type="password" />
               </div>
-
-              <!-- 校準開關與匯出按鈕 -->
-              <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
-                <button id="toggleCalibBtn" class="btn btn-sm" type="button">⌖ 開啟可視化座標微調器</button>
-                <button id="exportInvoicePngBtn" class="btn btn-primary" type="button">⬇ 匯出高畫質請款單 PNG</button>
-                <button id="markInvoicedBtn" class="btn btn-slate btn-sm" type="button">✓ 標記已請款並寫回雲端紀錄</button>
-              </div>
-            </div>
-
-            <!-- 右側即時畫布預覽與座標微調區 -->
-            <div>
-              <div class="inv-canvas-stage">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-                  <div>
-                    <strong style="font-size:14px;">橫式請款單即時預覽</strong>
-                    <span id="invRowCountPill" class="cal-chip off" style="margin-left:8px;">0 / 8 列</span>
-                  </div>
-                  <div id="invPaginationBar" style="display:none;align-items:center;gap:6px;">
-                    <button id="invPrevPageBtn" class="btn btn-sm" type="button">◀ 上一頁</button>
-                    <span id="invPageLabel" class="num" style="font-size:12.5px;font-weight:600;">第 1 / 1 頁</span>
-                    <button id="invNextPageBtn" class="btn btn-sm" type="button">下一頁 ▶</button>
-                  </div>
-                </div>
-
-                <div id="invCanvasWrapper" class="inv-canvas-wrapper">
-                  <canvas id="invoiceCanvas" width="1600" height="1131"></canvas>
-                  <div id="calibOverlay" class="calib-overlay"></div>
-                </div>
-              </div>
-
-              <!-- 座標微調數值面板（開啟校準時顯示） -->
-              <div id="calibControlsPanel" class="surface-card" style="display:none;padding:18px 20px;margin-top:14px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                  <strong style="font-size:13.5px;">⌖ 座標微調器（可直接拖曳畫面上綠色標記點，自動永久記憶）</strong>
-                  <button id="resetCalibBtn" class="btn btn-sm btn-ghost" type="button">恢復預設座標</button>
-                </div>
-                <div class="form-grid-3" style="font-size:12px;">
-                  <div class="form-group" style="margin-bottom:8px;">
-                    <label>表格行高間距：<span id="valRowH" class="num"></span>%</label>
-                    <input id="slRowH" type="range" min="3.5" max="9.5" step="0.1" style="width:100%;" />
-                  </div>
-                  <div class="form-group" style="margin-bottom:8px;">
-                    <label>表格字體大小：<span id="valFontSz" class="num"></span>px</label>
-                    <input id="slFontSz" type="range" min="16" max="40" step="1" style="width:100%;" />
-                  </div>
-                  <div class="form-group" style="margin-bottom:8px;">
-                    <label>大標題字體：<span id="valTitleSz" class="num"></span>px</label>
-                    <input id="slTitleSz" type="range" min="24" max="64" step="1" style="width:100%;" />
-                  </div>
-                </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+                <button id="saveSettingsBtn" class="btn btn-primary btn-sm" type="button">儲存連線</button>
+                <a class="btn btn-sm" href="https://docs.google.com/spreadsheets/d/1gRkSyuNqZe5rX1_XgvmCPdTHhqw4oKJMMzRd5wg5LA0/edit" target="_blank" rel="noopener">開啟試算表</a>
+                <button id="logoutBtn" class="btn btn-danger btn-sm" type="button">登出清除</button>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <!-- ==================== 4. 窗口客戶庫 ==================== -->
-        <section id="view-clients" class="view-panel">
-          <div class="toolbar">
-            <div>
-              <h2 style="margin:0;font-size:17px;">合作窗口與客戶名單</h2>
-              <div style="font-size:12.5px;color:var(--ink-muted);">管理窗口抬頭、請款備註簡稱，並支援一鍵複製 LINE 未收款對帳明細</div>
-            </div>
-            <button id="newClientBtn" class="btn btn-primary btn-pill" type="button">＋ 新增窗口客戶</button>
-          </div>
-
-          <div class="surface-card" style="overflow:hidden;">
-            <div class="table-scroll">
-              <table class="clean-table">
-                <thead>
-                  <tr>
-                    <th>窗口名稱</th>
-                    <th>公司抬頭</th>
-                    <th>請款備註簡稱</th>
-                    <th>聯絡方式 / 付款條件</th>
-                    <th style="text-align:right;">合作件數 / 累計業績</th>
-                    <th style="text-align:right;">未收帳款</th>
-                    <th style="text-align:center;">快捷動作</th>
-                  </tr>
-                </thead>
-                <tbody id="clientsTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== 5. 系統偏好設定 ==================== -->
-        <section id="view-settings" class="view-panel">
-          <div class="form-grid-2" style="align-items:start;">
-            <!-- 進度標籤與莫蘭迪色票 -->
-            <div class="surface-card" style="padding:22px;">
-              <div class="drawer-block-head">
-                <h3>🎨 案件進度標籤與莫蘭迪色票</h3>
-                <button id="newStatusBtn" class="btn btn-primary btn-sm btn-pill" type="button">＋ 新增標籤</button>
-              </div>
-              <div class="table-scroll">
-                <table class="clean-table">
-                  <thead>
-                    <tr>
-                      <th>進度標籤</th>
-                      <th>排序</th>
-                      <th>自動填結案日</th>
-                      <th style="text-align:center;">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody id="statusesTableBody"></tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- 外觀、日曆與雲端連線設定 -->
-            <div style="display:flex;flex-direction:column;gap:16px;">
-              <div class="surface-card" style="padding:22px;">
-                <div class="drawer-block-head">
-                  <h3>✨ 外觀與工作表日曆偏好</h3>
-                </div>
-                <div class="form-grid-2">
-                  <div class="form-group" style="margin-bottom:0;">
-                    <label for="prefThemeSelect">介面主題色調</label>
-                    <select id="prefThemeSelect" class="select">
-                      <option value="light">純淨暖白（日照紙感）</option>
-                      <option value="dark">深邃太空灰（夜間對稿）</option>
-                    </select>
-                  </div>
-                  <div class="form-group" style="margin-bottom:0;">
-                    <label for="prefCalColorSelect">工作表日曆預設色票</label>
-                    <select id="prefCalColorSelect" class="select">
-                      <option value="SAGE">莫蘭迪鼠尾草綠</option>
-                      <option value="GRAY">莫蘭迪藍灰色</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div class="surface-card" style="padding:22px;">
-                <div class="drawer-block-head">
-                  <h3>☁️ 雲端資料庫連線管理</h3>
-                </div>
-                <div class="form-group">
-                  <label for="settingApiUrl">雲端資料庫連線網址</label>
-                  <input id="settingApiUrl" class="input" type="url" />
-                </div>
-                <div class="form-group">
-                  <label for="settingToken">專屬通行密碼</label>
-                  <input id="settingToken" class="input" type="password" />
-                </div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
-                  <button id="saveSettingsBtn" class="btn btn-primary btn-sm" type="button">儲存並重新連線</button>
-                  <a class="btn btn-sm" href="https://docs.google.com/spreadsheets/d/1gRkSyuNqZe5rX1_XgvmCPdTHhqw4oKJMMzRd5wg5LA0/edit" target="_blank" rel="noopener">開啟 Google 試算表</a>
-                  <button id="logoutBtn" class="btn btn-danger-soft btn-sm" type="button">登出並清除本機密碼</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-      </main>
-    </div>
+    </main>
   </div>
 
-  <!-- ==================== 手機端 iOS 底部固定毛玻璃導覽列 ==================== -->
-  <nav class="mobile-tabbar" aria-label="行動導覽列">
-    <button class="mtab-btn active" data-view="projects"><span class="m-ico">📋</span><span>案件</span></button>
-    <button class="mtab-btn" data-view="reports"><span class="m-ico">📊</span><span>財報</span></button>
-    <button class="mtab-btn" data-view="invoices"><span class="m-ico">🧾</span><span>請款單</span></button>
-    <button class="mtab-btn" data-view="clients"><span class="m-ico">🤝</span><span>客戶</span></button>
-    <button class="mtab-btn" data-view="settings"><span class="m-ico">⚙️</span><span>設定</span></button>
+  <!-- ==================== 手機底部細線導覽列 ==================== -->
+  <nav class="mobile-nav">
+    <button class="mnav-btn active" data-view="projects" type="button">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      <span>案件</span>
+    </button>
+    <button class="mnav-btn" data-view="reports" type="button">
+      <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span>財報</span>
+    </button>
+    <button class="mnav-btn" data-view="invoices" type="button">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span>請款</span>
+    </button>
+    <button class="mnav-btn" data-view="clients" type="button">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+      <span>客戶</span>
+    </button>
+    <button class="mnav-btn" data-view="settings" type="button">
+      <svg class="ico" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
+      <span>設定</span>
+    </button>
   </nav>
 
-  <!-- ==================== 右側毛玻璃詳情抽屜 / 手機 Bottom Sheet ==================== -->
+  <!-- ==================== 右側滑出詳情抽屜 / 手機 Bottom Sheet ==================== -->
   <div id="drawerBackdrop" class="drawer-backdrop"></div>
   <aside id="projectDrawer" class="drawer" aria-hidden="true">
     <div class="sheet-handle"></div>
     <div class="drawer-header">
-      <div style="min-width:0;">
-        <div id="drawerHeaderMeta" style="font-size:12px;color:var(--ink-muted);display:flex;align-items:center;gap:8px;"></div>
-        <h2 id="drawerProjectTitle" style="margin:3px 0 0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">案件詳情</h2>
+      <div style="min-width:0;display:flex;align-items:center;gap:10px;">
+        <h2 id="drawerProjectTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">案件詳情</h2>
+        <span id="drawerPayBadge"></span>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-        <button id="drawerDeleteProjectBtn" class="btn btn-danger-soft btn-sm" type="button">刪除</button>
-        <button id="drawerCloseBtn" class="btn btn-sm" type="button">✕ 關閉</button>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="drawerDeleteProjectBtn" class="btn btn-danger btn-sm" type="button">刪除</button>
+        <button id="drawerCloseBtn" class="btn btn-ghost btn-icon" type="button" title="關閉">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
     </div>
 
     <div class="drawer-body">
-      <!-- 內部估價 vs 實際報價對比 ＋ 超支磚紅警示燈 -->
-      <div id="drawerCompareGrid" class="compare-grid"></div>
+      <div id="drawerCompareStrip" class="compare-strip"></div>
 
-      <!-- 工作表日曆獨立手動開關 -->
-      <div class="calendar-panel">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <strong style="font-size:13.5px;">📅 工作表日曆排程</strong>
-          <span id="drawerCalBadge" class="cal-chip off">尚未排入日曆</span>
+      <!-- 日曆排程控制列 -->
+      <div class="cal-bar">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <svg class="ico" viewBox="0 0 24 24" style="color:var(--ink-secondary);"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span id="drawerCalHint" class="num" style="font-size:12.5px;color:var(--ink-secondary);"></span>
         </div>
-        <div id="drawerCalHint" style="font-size:12.5px;color:var(--ink-secondary);margin-top:6px;"></div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
-          <button id="syncCalBtn" class="btn btn-primary btn-sm btn-pill" type="button">📅 寫入／更新工作表日曆</button>
-          <button id="cancelCalBtn" class="btn btn-danger-soft btn-sm btn-pill" type="button">點擊取消排程</button>
-        </div>
+        <div id="drawerCalActionWrap" style="display:flex;gap:6px;"></div>
       </div>
 
-      <!-- 主案件完整編輯表單 -->
-      <div class="drawer-block">
-        <div class="drawer-block-head">
-          <h3>📋 案件資訊與帳務</h3>
-          <button id="saveProjectBtn" class="btn btn-primary btn-sm btn-pill" type="button">儲存修改</button>
+      <!-- 案件資訊編輯 -->
+      <div class="drawer-section">
+        <div class="drawer-section-head">
+          <h3>案件資訊</h3>
+          <button id="saveProjectBtn" class="btn btn-primary btn-sm" type="button">儲存修改</button>
         </div>
 
         <form id="drawerProjectForm">
@@ -506,14 +544,13 @@
             <label for="dName">案件名稱</label>
             <input id="dName" class="input" type="text" required />
           </div>
-
           <div class="form-grid-3">
             <div class="form-group">
               <label for="dContact">窗口名稱</label>
               <input id="dContact" class="input" type="text" list="clientNamesList" />
             </div>
             <div class="form-group">
-              <label for="dCompany">公司抬頭 / 單位</label>
+              <label for="dCompany">公司抬頭</label>
               <input id="dCompany" class="input" type="text" />
             </div>
             <div class="form-group">
@@ -521,14 +558,13 @@
               <select id="dStatus" class="select"></select>
             </div>
           </div>
-
           <div class="form-grid-3">
             <div class="form-group">
-              <label for="dEstSum">細項估價加總</label>
+              <label for="dEstSum">細項估價</label>
               <input id="dEstSum" class="input num" type="number" />
             </div>
             <div class="form-group">
-              <label for="dQuote">實際對外報價</label>
+              <label for="dQuote">實際報價</label>
               <input id="dQuote" class="input num" type="number" />
             </div>
             <div class="form-group">
@@ -536,85 +572,83 @@
               <input id="dPaid" class="input num" type="number" />
             </div>
           </div>
-
           <div class="form-grid-3">
             <div class="form-group">
               <label for="dStartDate">接案日期</label>
-              <input id="dStartDate" class="input date-input-display num" type="text" readonly placeholder="點此選日期" />
+              <input id="dStartDate" class="input date-trigger num" type="text" readonly placeholder="選擇日期" />
             </div>
             <div class="form-group">
               <label for="dDeadline">預計死線</label>
-              <input id="dDeadline" class="input date-input-display num" type="text" readonly placeholder="點此選日期" />
+              <input id="dDeadline" class="input date-trigger num" type="text" readonly placeholder="選擇日期" />
             </div>
             <div class="form-group">
               <label for="dCloseDate">結案日期</label>
-              <input id="dCloseDate" class="input date-input-display num" type="text" readonly placeholder="點此選日期" />
+              <input id="dCloseDate" class="input date-trigger num" type="text" readonly placeholder="選擇日期" />
             </div>
           </div>
-
           <div class="form-group">
             <label for="dDriveUrl">
-              專案雲端資料夾連結
-              <a id="dDriveOpenLink" href="#" target="_blank" rel="noopener" style="margin-left:8px;display:none;">↗ 開啟雲端資料夾</a>
+              雲端資料夾
+              <a id="dDriveOpenLink" href="#" target="_blank" rel="noopener" style="margin-left:8px;display:none;">開啟連結</a>
             </label>
-            <input id="dDriveUrl" class="input" type="url" placeholder="貼上 Google Drive 連結" />
+            <input id="dDriveUrl" class="input" type="url" />
           </div>
-
           <div class="form-group">
-            <label for="dNotes">客戶討論備註</label>
-            <textarea id="dNotes" class="textarea" placeholder="溝通細節、風格確認或發包提醒..."></textarea>
+            <label for="dNotes">客戶備註</label>
+            <textarea id="dNotes" class="textarea"></textarea>
           </div>
-
           <div class="form-group" style="margin-bottom:0;">
-            <label for="dInvoiceLog">請款單紀錄</label>
-            <textarea id="dInvoiceLog" class="textarea" style="min-height:50px;" placeholder="匯出請款單後會自動回寫於此"></textarea>
+            <label for="dInvoiceLog">請款紀錄</label>
+            <textarea id="dInvoiceLog" class="textarea" style="min-height:48px;"></textarea>
           </div>
         </form>
       </div>
 
-      <!-- 細項與「給檔／印刷」交付追蹤 -->
-      <div class="drawer-block">
-        <div class="drawer-block-head">
-          <h3>🧩 設計細項與交付追蹤 <span id="drawerItemsCount" style="font-size:12px;color:var(--ink-muted);font-weight:500;"></span></h3>
-          <button id="drawerAddItemBtn" class="btn btn-primary btn-sm btn-pill" type="button">＋ 新增細項</button>
-        </div>
-        <div style="font-size:12px;color:var(--ink-muted);margin-bottom:12px;">
-          提示：點擊「📁 給檔」或「🖨️ 印刷」膠囊可依序切換：不需此項 ➔ 待處理（灰框）➔ 已完成（綠底）。
+      <!-- 細項與交付追蹤 -->
+      <div class="drawer-section">
+        <div class="drawer-section-head">
+          <h3>設計細項 <span id="drawerItemsCount" class="num" style="color:var(--ink-muted);font-weight:400;margin-left:6px;"></span></h3>
+          <button id="drawerAddItemBtn" class="btn btn-sm" type="button">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>新增細項</span>
+          </button>
         </div>
         <div id="drawerItemsContainer"></div>
       </div>
     </div>
   </aside>
 
-  <!-- ==================== 深色極簡月曆選取器（共用） ==================== -->
-  <div id="darkCalendarPopover" class="dark-calendar-popover" role="dialog" aria-label="選擇日期">
-    <div class="dcal-head">
-      <button id="dcalPrev" class="dcal-nav-btn" type="button">‹</button>
-      <strong id="dcalTitle" class="num" style="font-size:14px;"></strong>
-      <button id="dcalNext" class="dcal-nav-btn" type="button">›</button>
+  <!-- ==================== 微型深色月曆 ==================== -->
+  <div id="miniCal" class="mini-cal" role="dialog">
+    <div class="mcal-head">
+      <button id="mcalPrev" class="mcal-nav" type="button">‹</button>
+      <span id="mcalTitle" class="num"></span>
+      <button id="mcalNext" class="mcal-nav" type="button">›</button>
     </div>
-    <div class="dcal-weekdays">
-      <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+    <div class="mcal-grid">
+      <span class="mcal-w">日</span><span class="mcal-w">一</span><span class="mcal-w">二</span>
+      <span class="mcal-w">三</span><span class="mcal-w">四</span><span class="mcal-w">五</span><span class="mcal-w">六</span>
     </div>
-    <div id="dcalDays" class="dcal-days"></div>
-    <div class="dcal-foot">
-      <button id="dcalClear" type="button">清除日期</button>
-      <button id="dcalToday" type="button">選擇今天</button>
+    <div id="mcalDays" class="mcal-grid"></div>
+    <div class="mcal-foot">
+      <button id="mcalClear" type="button">清除</button>
+      <button id="mcalToday" type="button">今天</button>
     </div>
   </div>
 
   <!-- ==================== Modals ==================== -->
-  <!-- 新增主案件 -->
   <div id="projectModal" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>建立新案件</h3>
-        <button class="btn btn-ghost btn-sm" type="button" data-close-modal="projectModal">✕</button>
+        <h3>新增案件</h3>
+        <button class="btn btn-ghost btn-icon" type="button" data-close-modal="projectModal">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <form id="createProjectForm">
         <div class="form-group">
-          <label for="npName">案件名稱 *</label>
-          <input id="npName" class="input" type="text" required placeholder="例如：2026 展覽主視覺設計" />
+          <label for="npName">案件名稱</label>
+          <input id="npName" class="input" type="text" required />
         </div>
         <div class="form-grid-2">
           <div class="form-group">
@@ -622,7 +656,7 @@
             <input id="npContact" class="input" type="text" list="clientNamesList" />
           </div>
           <div class="form-group">
-            <label for="npCompany">公司抬頭 / 單位</label>
+            <label for="npCompany">公司抬頭</label>
             <input id="npCompany" class="input" type="text" />
           </div>
         </div>
@@ -632,53 +666,54 @@
             <select id="npStatus" class="select"></select>
           </div>
           <div class="form-group">
-            <label for="npQuote">實際對外報價</label>
-            <input id="npQuote" class="input num" type="number" placeholder="0" />
+            <label for="npQuote">實際報價</label>
+            <input id="npQuote" class="input num" type="number" />
           </div>
           <div class="form-group">
             <label for="npStartDate">接案日期</label>
-            <input id="npStartDate" class="input date-input-display num" type="text" readonly placeholder="選日期" />
+            <input id="npStartDate" class="input date-trigger num" type="text" readonly />
           </div>
         </div>
         <div class="form-grid-2">
           <div class="form-group">
             <label for="npDeadline">預計死線</label>
-            <input id="npDeadline" class="input date-input-display num" type="text" readonly placeholder="選日期" />
+            <input id="npDeadline" class="input date-trigger num" type="text" readonly />
           </div>
           <div class="form-group">
-            <label for="npDriveUrl">專案雲端資料夾連結</label>
-            <input id="npDriveUrl" class="input" type="url" placeholder="https://drive.google.com/..." />
+            <label for="npDriveUrl">雲端資料夾</label>
+            <input id="npDriveUrl" class="input" type="url" />
           </div>
         </div>
         <div class="form-group">
-          <label for="npNotes">客戶討論備註</label>
+          <label for="npNotes">客戶備註</label>
           <textarea id="npNotes" class="textarea"></textarea>
         </div>
         <div class="modal-foot">
           <button class="btn" type="button" data-close-modal="projectModal">取消</button>
-          <button id="npSubmitBtn" class="btn btn-primary" type="submit">建立案件</button>
+          <button id="npSubmitBtn" class="btn btn-primary" type="submit">建立</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 新增／編輯設計細項 -->
   <div id="itemModal" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-head">
-        <h3 id="itemModalTitle">新增設計細項</h3>
-        <button class="btn btn-ghost btn-sm" type="button" data-close-modal="itemModal">✕</button>
+        <h3 id="itemModalTitle">新增細項</h3>
+        <button class="btn btn-ghost btn-icon" type="button" data-close-modal="itemModal">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <form id="itemForm">
         <input id="imItemId" type="hidden" />
         <div class="form-grid-2">
           <div class="form-group">
-            <label for="imZone">所屬分區（選填）</label>
-            <input id="imZone" class="input" type="text" list="zoneNamesList" placeholder="例如：A 開幕舞台區" />
+            <label for="imZone">所屬分區</label>
+            <input id="imZone" class="input" type="text" list="zoneNamesList" />
           </div>
           <div class="form-group">
-            <label for="imName">細項名稱 *</label>
-            <input id="imName" class="input" type="text" required placeholder="例如：主視覺海報" />
+            <label for="imName">細項名稱</label>
+            <input id="imName" class="input" type="text" required />
           </div>
         </div>
         <div class="form-grid-3">
@@ -691,64 +726,65 @@
             <input id="imUnitPrice" class="input num" type="number" step="any" />
           </div>
           <div class="form-group">
-            <label for="imCost">內部估計費用</label>
+            <label for="imCost">內部估價</label>
             <input id="imCost" class="input num" type="number" step="any" />
           </div>
         </div>
         <div class="form-group">
-          <label for="imFileUrl">完稿圖檔雲端連結</label>
-          <input id="imFileUrl" class="input" type="url" placeholder="https://drive.google.com/..." />
+          <label for="imFileUrl">完稿連結</label>
+          <input id="imFileUrl" class="input" type="url" />
         </div>
         <div class="form-group">
-          <label for="imNotes">規格與備註</label>
-          <textarea id="imNotes" class="textarea" placeholder="尺寸、材質或發包備註..."></textarea>
+          <label for="imNotes">規格備註</label>
+          <textarea id="imNotes" class="textarea"></textarea>
         </div>
-        <div class="form-grid-3" style="margin-bottom:8px;">
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;">
-            <input id="imDone" type="checkbox" style="width:16px;height:16px;accent-color:var(--sage);" /> 設計已完成
+        <div class="form-grid-3">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;">
+            <input id="imDone" type="checkbox" style="accent-color:var(--st-done);" /> 已完成
           </label>
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;">
-            <input id="imNeedFile" type="checkbox" style="width:16px;height:16px;accent-color:var(--sage);" /> 需給檔
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;">
+            <input id="imDoneFile" type="checkbox" style="accent-color:var(--st-done);" /> 已交檔
           </label>
-          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;">
-            <input id="imNeedPrint" type="checkbox" style="width:16px;height:16px;accent-color:var(--sage);" /> 需印刷
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;">
+            <input id="imDonePrint" type="checkbox" style="accent-color:var(--st-done);" /> 已印刷
           </label>
         </div>
         <div class="modal-foot">
           <button class="btn" type="button" data-close-modal="itemModal">取消</button>
-          <button id="imSubmitBtn" class="btn btn-primary" type="submit">儲存細項</button>
+          <button id="imSubmitBtn" class="btn btn-primary" type="submit">儲存</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 新增／編輯窗口客戶 -->
   <div id="clientModal" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-head">
-        <h3 id="clientModalTitle">新增窗口客戶</h3>
-        <button class="btn btn-ghost btn-sm" type="button" data-close-modal="clientModal">✕</button>
+        <h3 id="clientModalTitle">新增客戶</h3>
+        <button class="btn btn-ghost btn-icon" type="button" data-close-modal="clientModal">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <form id="clientForm">
         <input id="cmClientId" type="hidden" />
         <div class="form-grid-2">
           <div class="form-group">
-            <label for="cmName">窗口名稱 *</label>
+            <label for="cmName">窗口名稱</label>
             <input id="cmName" class="input" type="text" required />
           </div>
           <div class="form-group">
-            <label for="cmCompany">公司抬頭（印於請款單 Company）</label>
+            <label for="cmCompany">公司抬頭</label>
             <input id="cmCompany" class="input" type="text" />
           </div>
         </div>
         <div class="form-grid-2">
           <div class="form-group">
-            <label for="cmAlias">請款備註簡稱</label>
-            <input id="cmAlias" class="input" type="text" placeholder="自動帶入請款單備註欄" />
+            <label for="cmAlias">備註簡稱</label>
+            <input id="cmAlias" class="input" type="text" />
           </div>
           <div class="form-group">
-            <label for="cmPayment">預設付款條件</label>
-            <input id="cmPayment" class="input" type="text" placeholder="例如：月結 30 天" />
+            <label for="cmPayment">付款條件</label>
+            <input id="cmPayment" class="input" type="text" />
           </div>
         </div>
         <div class="form-group">
@@ -756,50 +792,51 @@
           <input id="cmContact" class="input" type="text" />
         </div>
         <div class="form-group">
-          <label for="cmNotes">客戶備註</label>
+          <label for="cmNotes">備註</label>
           <textarea id="cmNotes" class="textarea"></textarea>
         </div>
         <div class="modal-foot">
           <button class="btn" type="button" data-close-modal="clientModal">取消</button>
-          <button id="cmSubmitBtn" class="btn btn-primary" type="submit">儲存客戶</button>
+          <button id="cmSubmitBtn" class="btn btn-primary" type="submit">儲存</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 新增／編輯進度標籤 -->
   <div id="statusModal" class="modal-backdrop">
-    <div class="modal-box" style="max-width:420px;">
+    <div class="modal-box" style="max-width:400px;">
       <div class="modal-head">
-        <h3 id="statusModalTitle">新增進度標籤</h3>
-        <button class="btn btn-ghost btn-sm" type="button" data-close-modal="statusModal">✕</button>
+        <h3 id="statusModalTitle">新增標籤</h3>
+        <button class="btn btn-ghost btn-icon" type="button" data-close-modal="statusModal">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <form id="statusForm">
         <input id="smOriginalName" type="hidden" />
         <div class="form-group">
-          <label for="smName">進度名稱 *</label>
+          <label for="smName">進度名稱</label>
           <input id="smName" class="input" type="text" required />
         </div>
         <div class="form-grid-2">
           <div class="form-group">
-            <label for="smColor">莫蘭迪色票</label>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <input id="smColorPicker" type="color" value="#6B7280" style="width:40px;height:36px;border:1px solid var(--border-strong);border-radius:8px;padding:2px;cursor:pointer;" />
-              <input id="smColor" class="input num" type="text" value="#6B7280" />
+            <label for="smColor">色標</label>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="smColorPicker" type="color" value="#71717A" style="width:34px;height:32px;border:1px solid var(--border-strong);border-radius:4px;padding:1px;cursor:pointer;" />
+              <input id="smColor" class="input num" type="text" value="#71717A" />
             </div>
           </div>
           <div class="form-group">
-            <label for="smOrder">排序權重</label>
+            <label for="smOrder">排序</label>
             <input id="smOrder" class="input num" type="number" value="6" />
           </div>
         </div>
-        <div class="form-group" style="display:flex;align-items:center;gap:8px;">
-          <input id="smAutoClose" type="checkbox" style="width:16px;height:16px;accent-color:var(--sage);" />
-          <label for="smAutoClose" style="margin:0;cursor:pointer;">切換到此進度時自動補填今日結案日</label>
+        <div class="form-group" style="display:flex;align-items:center;gap:6px;">
+          <input id="smAutoClose" type="checkbox" style="accent-color:var(--st-done);" />
+          <label for="smAutoClose" style="margin:0;cursor:pointer;">切換時自動填結案日</label>
         </div>
         <div class="modal-foot">
           <button class="btn" type="button" data-close-modal="statusModal">取消</button>
-          <button id="smSubmitBtn" class="btn btn-primary" type="submit">儲存標籤</button>
+          <button id="smSubmitBtn" class="btn btn-primary" type="submit">儲存</button>
         </div>
       </form>
     </div>
