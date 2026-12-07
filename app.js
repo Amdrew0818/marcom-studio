@@ -50,8 +50,8 @@ const TECH_STATUS_COLORS = {
 };
 
 const DEFAULT_CALIB = {
-  titleX: 8.5,
-  titleY: 16.5,
+  titleX: 9.8,
+  titleY: 26.0,
   tableX: 8.5,
   tableY: 32.2,
   rowH: 6.2,
@@ -248,7 +248,13 @@ function setLogoAutoInvert(enabled) {
 function loadSavedCalib() {
   try {
     const raw = localStorage.getItem(KEYS.INV_CALIB);
-    return raw ? { ...DEFAULT_CALIB, ...JSON.parse(raw) } : { ...DEFAULT_CALIB };
+    if (!raw) return { ...DEFAULT_CALIB };
+    const parsed = { ...DEFAULT_CALIB, ...JSON.parse(raw) };
+    if (parsed.titleY === 16.5) {
+      parsed.titleX = DEFAULT_CALIB.titleX;
+      parsed.titleY = DEFAULT_CALIB.titleY;
+    }
+    return parsed;
   } catch (e) {
     return { ...DEFAULT_CALIB };
   }
@@ -1821,7 +1827,7 @@ function renderInvoiceCanvas() {
   ctx.textBaseline = "alphabetic";
 
   const title = ($("invDocTitle").value || "").trim();
-  if (state.invMode === "B" && title) {
+  if (title) {
     ctx.font = `600 ${Math.round(c.titleSz * sf)}px ${serif}`;
     ctx.textAlign = "left";
     ctx.fillText(title, (c.titleX / 100) * w, (c.titleY / 100) * h);
