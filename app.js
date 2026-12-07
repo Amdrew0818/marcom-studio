@@ -18,7 +18,28 @@ const KEYS = {
   LOGO_SRC: "marcom_brand_logo_src",
   LOGO_INVERT: "marcom_brand_logo_invert",
   SORT_BY: "marcom_sort_by",
+  STUDIO_PROFILE: "marcom_studio_profile_v1",
+  QUOTE_TERMS: "marcom_quote_terms",
 };
+
+const DEFAULT_STUDIO_PROFILE = {
+  studioName: "宅在家 × 企劃設計 MARCOM & DESIGN",
+  contactPerson: "陳佑昌 Andrew",
+  phone: "",
+  email: "",
+  bankName: "",
+  accountName: "",
+  accountNo: "",
+  showBank: true,
+};
+
+function loadStudioProfile() {
+  try {
+    const raw = localStorage.getItem(KEYS.STUDIO_PROFILE);
+    if (raw) return { ...DEFAULT_STUDIO_PROFILE, ...JSON.parse(raw) };
+  } catch (e) {}
+  return { ...DEFAULT_STUDIO_PROFILE };
+}
 
 const TECH_STATUS_COLORS = {
   進行中: "#5B7A8C",
@@ -98,13 +119,19 @@ const state = {
   reportClients: new Set(),
   reportCheckedIds: new Set(),
 
-  // 橫式請款單
+  // 單據中心（橫式請款單 ＋ A4 正式報價單）
+  docMode: "invoice", // invoice | quote
+  quoteTaxIncl: false,
+  quoteDateFmt: "AD", // AD | ROC
+  studioProfile: loadStudioProfile(),
   invMode: "A",
   invMergeByProject: false,
   invMergeByZone: false,
   invPaginate: false,
   invPage: 1,
   invSelectedIds: new Set(),
+  invDraftRows: null,
+  invDraftDirty: false,
   invBgImage: null,
   invCalibMode: false,
   invCalib: loadSavedCalib(),
@@ -123,6 +150,9 @@ const $ = (id) => document.getElementById(id);
 function svgIcon(name, cls = "ico") {
   const paths = {
     "chevron-right": '<polyline points="9 18 15 12 9 6"/>',
+    "chevron-up": '<polyline points="18 15 12 9 6 15"/>',
+    "chevron-down": '<polyline points="6 9 12 15 18 9"/>',
+    x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
     pencil: '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
     trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
@@ -266,6 +296,13 @@ function todayYMD() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function addDaysYMD(ymd, days) {
+  const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+  base.setDate(base.getDate() + days);
+  return `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, "0")}-${String(base.getDate()).padStart(2, "0")}`;
+}
+
 function toROCDate(ymd) {
   const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? `${Number(m[1]) - 1911} . ${m[2]} . ${m[3]}` : "";
@@ -291,6 +328,12 @@ function getStatusObj(name) {
 
 function getProjectItems(pid) {
   return state.items.filter((it) => it["Project_ID"] === pid);
+}
+
+function getProjectActualCost(p) {
+  if (!p) return 0;
+  const itemSum = getProjectItems(p["Project_ID"]).reduce((a, it) => a + num(it["實支成本"]), 0);
+  return itemSum > 0 ? itemSum : num(p["實支成本"]);
 }
 
 function getProjectYear(p) {
@@ -1090,6 +1133,7 @@ function renderDrawerContent(pid) {
   $("dEstSum").value = p["細項估價加總"] !== "" ? p["細項估價加總"] : "";
   $("dQuote").value = p["實際對外報價"] !== "" ? p["實際對外報價"] : "";
   $("dPaid").value = p["已收款項"] !== "" ? p["已收款項"] : "";
+  $("dActualCost").value = p["實支成本"] !== "" && p["實支成本"] !== undefined ? p["實支成本"] : "";
   $("dStartDate").value = p["接案日期"] || "";
   $("dDeadline").value = p["預計死線"] || "";
   $("dCloseDate").value = p["結案日期"] || "";
@@ -1100,18 +1144,25 @@ function renderDrawerContent(pid) {
 
   const est = num(p["細項估價加總"]);
   const quote = num(p["實際對外報價"]);
+  const actualCost = getProjectActualCost(p);
+  const netProfit = quote - actualCost;
+  const marginPct = quote > 0 ? Math.round((netProfit / quote) * 100) : 0;
   const overAmt = quote > 0 && est > quote ? est - quote : 0;
-  const diff = quote - est;
+
+  let profitCol = "var(--st-done)";
+  if (netProfit < 0) profitCol = "var(--st-alert)";
+  else if (quote > 0 && marginPct < 40) profitCol = "var(--st-pending)";
 
   const cs = $("drawerCompareStrip");
-  cs.className = `compare-strip ${overAmt > 0 ? "overbudget" : ""}`;
+  cs.className = `compare-strip ${overAmt > 0 || netProfit < 0 ? "overbudget" : ""}`;
   cs.innerHTML = `
     <div class="compare-cell"><small>細項估價</small><strong class="num">${fmtMoney(est)}</strong></div>
-    <div class="compare-cell"><small>實際報價</small><strong class="num">${fmtMoney(quote)}</strong></div>
+    <div class="compare-cell"><small>對外報價</small><strong class="num">${fmtMoney(quote)}</strong></div>
+    <div class="compare-cell"><small>實支成本</small><strong class="num">${fmtMoney(actualCost)}</strong></div>
     <div class="compare-cell">
-      <small>${overAmt > 0 ? "警示" : "差額"}</small>
-      <strong class="num" style="color:${overAmt > 0 ? "var(--st-alert)" : "var(--st-done)"};">
-        ${overAmt > 0 ? `超支 +$${Math.round(overAmt).toLocaleString("en-US")}` : `${diff > 0 ? "+" : ""}${fmtMoney(diff)}`}
+      <small>淨毛利 / 毛利率</small>
+      <strong class="num" style="color:${profitCol};">
+        ${fmtMoney(netProfit)} · ${quote > 0 ? `${marginPct}%` : "—"}
       </strong>
     </div>
   `;
@@ -1235,21 +1286,30 @@ function renderReportsView() {
   const totalQ = list.reduce((a, p) => a + num(p["實際對外報價"]), 0);
   const totalP = list.reduce((a, p) => a + num(p["已收款項"]), 0);
   const totalU = list.reduce((a, p) => a + Math.max(0, num(p["實際對外報價"]) - num(p["已收款項"])), 0);
-  const avg = list.length ? totalQ / list.length : 0;
+  const totalCost = list.reduce((a, p) => a + getProjectActualCost(p), 0);
+  const totalProfit = totalQ - totalCost;
+  const overallMargin = totalQ > 0 ? Math.round((totalProfit / totalQ) * 100) : 0;
   const paidRate = totalQ > 0 ? Math.round((totalP / totalQ) * 100) : 0;
+
+  let marginCol = "var(--st-done)";
+  if (totalProfit < 0) marginCol = "var(--st-alert)";
+  else if (totalQ > 0 && overallMargin < 40) marginCol = "var(--st-pending)";
 
   $("reportSummaryStrip").innerHTML = `
     <div class="rep-metric"><small>成交業績</small><strong class="num">${fmtMoney(totalQ)}</strong><span class="rep-metric-sub num">${list.length} 件</span></div>
     <div class="rep-metric"><small>已實收</small><strong class="num">${fmtMoney(totalP)}</strong><span class="rep-metric-sub num">收款率 ${paidRate}%</span></div>
     <div class="rep-metric"><small>未收餘額</small><strong class="num">${fmtMoney(totalU)}</strong><span class="rep-metric-sub num">${list.filter((p) => computePayInfo(p).balance > 0).length} 件待收</span></div>
-    <div class="rep-metric"><small>平均客單</small><strong class="num">${fmtMoney(avg)}</strong><span class="rep-metric-sub">單案均價</span></div>
+    <div class="rep-metric"><small>總實支成本</small><strong class="num">${fmtMoney(totalCost)}</strong><span class="rep-metric-sub">代印 / 外包實支</span></div>
+    <div class="rep-metric"><small>累積淨毛利</small><strong class="num" style="color:${marginCol};">${fmtMoney(totalProfit)}</strong><span class="rep-metric-sub">報價扣除實支</span></div>
+    <div class="rep-metric"><small>整體毛利率</small><strong class="num" style="color:${marginCol};">${totalQ > 0 ? `${overallMargin}%` : "—"}</strong><span class="rep-metric-sub">基準目標 40%+</span></div>
   `;
 
   const map = new Map();
   list.forEach((p) => {
     const k = p["公司抬頭"] || p["窗口名稱"] || "未分類";
-    const cur = map.get(k) || { amt: 0, cnt: 0 };
+    const cur = map.get(k) || { amt: 0, cost: 0, cnt: 0 };
     cur.amt += num(p["實際對外報價"]);
+    cur.cost += getProjectActualCost(p);
     cur.cnt++;
     map.set(k, cur);
   });
@@ -1261,10 +1321,12 @@ function renderReportsView() {
         .map(([name, info]) => {
           const share = totalQ > 0 ? Math.round((info.amt / totalQ) * 100) : 0;
           const pct = Math.max(3, Math.round((info.amt / maxAmt) * 100));
+          const cProfit = info.amt - info.cost;
+          const cMargin = info.amt > 0 ? Math.round((cProfit / info.amt) * 100) : 0;
           return `
             <div class="rank-item">
               <div class="rank-top">
-                <span>${esc(name)} <span style="color:var(--ink-secondary);" class="num">${info.cnt}件</span></span>
+                <span>${esc(name)} <span style="color:var(--ink-secondary);" class="num">${info.cnt}件 · 淨毛利 ${fmtMoney(cProfit)} (${info.amt > 0 ? `${cMargin}%` : "—"})</span></span>
                 <span class="num">${fmtMoney(info.amt)} · ${share}%</span>
               </div>
               <div class="rank-track"><div class="rank-fill" style="width:${pct}%;"></div></div>
@@ -1365,6 +1427,9 @@ function handoffReportToInvoice() {
 
   state.invSelectedIds = new Set(targets.map((p) => p["Project_ID"]));
   state.invMergeByProject = targets.length > 1;
+  state.invMergeByZone = false;
+  state.invDraftRows = null;
+  state.invDraftDirty = false;
   state.invPaginate = false;
   state.invPage = 1;
 
@@ -1376,6 +1441,7 @@ function handoffReportToInvoice() {
 
   switchView("invoices");
   renderInvoiceChecklist();
+  renderInvoiceDraftList();
   renderInvoiceCanvas();
   showToast(`已帶入 ${targets.length} 筆案件至請款單套版`, "success");
 }
@@ -1383,10 +1449,14 @@ function handoffReportToInvoice() {
 function exportReportCsv() {
   const list = getReportProjects();
   if (!list.length) return showToast("無可匯出案件", "warning");
-  const headers = ["接案日期", "代碼", "案件名稱", "窗口", "公司抬頭", "進度", "帳務", "報價", "實收", "餘額"];
+  const headers = ["接案日期", "代碼", "案件名稱", "窗口", "公司抬頭", "進度", "帳務", "報價", "實收", "餘額", "實支成本", "淨毛利", "毛利率"];
   const rows = list.map((p) => {
     const pay = computePayInfo(p);
-    return [p["接案日期"], p["Project_ID"], p["案件名稱"], p["窗口名稱"], p["公司抬頭"], p["案件進度"], pay.status, num(p["實際對外報價"]), num(p["已收款項"]), pay.balance]
+    const q = num(p["實際對外報價"]);
+    const cost = getProjectActualCost(p);
+    const profit = q - cost;
+    const margin = q > 0 ? `${Math.round((profit / q) * 100)}%` : "—";
+    return [p["接案日期"], p["Project_ID"], p["案件名稱"], p["窗口名稱"], p["公司抬頭"], p["案件進度"], pay.status, q, num(p["已收款項"]), pay.balance, cost, profit, margin]
       .map((c) => `"${String(c === undefined ? "" : c).replace(/"/g, '""')}"`)
       .join(",");
   });
@@ -1523,6 +1593,80 @@ function buildInvoiceRows() {
   return { rows, grandTotal };
 }
 
+function syncInvoiceDraftFromSelection() {
+  const { rows } = buildInvoiceRows();
+  state.invDraftRows = rows.map((r) => ({
+    name: r.name !== undefined ? String(r.name) : "",
+    qty: r.qty !== undefined && r.qty !== "" ? r.qty : "",
+    unit: r.unit !== undefined && r.unit !== "" ? r.unit : "",
+    total: r.total !== undefined && r.total !== "" ? r.total : "",
+    remark: r.remark !== undefined ? String(r.remark) : "",
+    isCustom: false,
+  }));
+  state.invDraftDirty = false;
+}
+
+function getActiveInvoiceData() {
+  if (!Array.isArray(state.invDraftRows)) {
+    syncInvoiceDraftFromSelection();
+  }
+  const rows = state.invDraftRows;
+  if (state.invMode === "B") {
+    const selected = state.projects.filter((p) => state.invSelectedIds.has(p["Project_ID"]));
+    const baseTotal = selected.reduce((a, p) => {
+      const q = num(p["實際對外報價"]);
+      const paid = num(p["已收款項"]);
+      return a + (q > paid ? q - paid : q);
+    }, 0);
+    const extraTotal = rows.reduce((a, r) => a + (r.total !== "" && r.total !== undefined ? num(r.total) : 0), 0);
+    return { rows, grandTotal: baseTotal + extraTotal };
+  }
+  const grandTotal = rows.reduce((a, r) => a + num(r.total), 0);
+  return { rows, grandTotal };
+}
+
+function renderInvoiceDraftList() {
+  const box = $("invDraftList");
+  if (!box) return;
+  if (!Array.isArray(state.invDraftRows)) {
+    syncInvoiceDraftFromSelection();
+  }
+  const rows = state.invDraftRows;
+  if (!rows.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:14px;font-size:12px;">勾選案件或點擊下方新增臨時列</div>`;
+    return;
+  }
+  const isModeB = state.invMode === "B";
+  box.innerHTML = rows
+    .map((r, idx) => {
+      const metaHtml = isModeB
+        ? `<div class="inv-draft-meta mode-b">
+             <input class="input num" type="number" step="any" data-inv-draft="total" data-idx="${idx}" value="${esc(r.total)}" placeholder="加計金額" title="選填：加計額外費用" />
+             <input class="input" type="text" data-inv-draft="remark" data-idx="${idx}" value="${esc(r.remark)}" placeholder="備註（選填）" />
+           </div>`
+        : `<div class="inv-draft-meta">
+             <input class="input num" type="number" step="any" data-inv-draft="qty" data-idx="${idx}" value="${esc(r.qty)}" placeholder="數量" title="數量" />
+             <input class="input num" type="number" step="any" data-inv-draft="unit" data-idx="${idx}" value="${esc(r.unit)}" placeholder="單價" title="單價" />
+             <input class="input num" type="number" step="any" data-inv-draft="total" data-idx="${idx}" value="${esc(r.total)}" placeholder="總價" title="總價" />
+             <input class="input" type="text" data-inv-draft="remark" data-idx="${idx}" value="${esc(r.remark)}" placeholder="備註" title="備註" />
+           </div>`;
+      return `
+        <div class="inv-draft-row">
+          <div class="inv-draft-top">
+            <input class="input" type="text" data-inv-draft="name" data-idx="${idx}" value="${esc(r.name)}" placeholder="品項名稱" />
+            <div class="inv-draft-actions">
+              <button class="btn btn-ghost btn-icon" type="button" data-inv-move="-1" data-idx="${idx}" title="上移" ${idx === 0 ? "disabled" : ""}>${svgIcon("chevron-up")}</button>
+              <button class="btn btn-ghost btn-icon" type="button" data-inv-move="1" data-idx="${idx}" title="下移" ${idx === rows.length - 1 ? "disabled" : ""}>${svgIcon("chevron-down")}</button>
+              <button class="btn btn-ghost btn-icon" type="button" data-inv-del="${idx}" title="移除此列">${svgIcon("x")}</button>
+            </div>
+          </div>
+          ${metaHtml}
+        </div>
+      `;
+    })
+    .join("");
+}
+
 function renderInvoiceChecklist() {
   if (!$("invDate").value) $("invDate").value = todayYMD();
   const fc = $("invClientFilter").value;
@@ -1632,7 +1776,7 @@ function renderInvoiceCanvas() {
   if (state.invBgImage) ctx.drawImage(state.invBgImage, 0, 0, w, h);
   else drawBuiltinBackdrop(ctx, w, h);
 
-  const { rows, grandTotal } = buildInvoiceRows();
+  const { rows, grandTotal } = getActiveInvoiceData();
   const totalPages = Math.max(1, Math.ceil(rows.length / 8));
   if (state.invPage > totalPages) state.invPage = totalPages;
 
@@ -1790,7 +1934,7 @@ function exportInvoicePng() {
 
   const ymd = ($("invDate").value || todayYMD()).replace(/-/g, "");
   const title = ($("invDocTitle").value || "請款單").trim().replace(/[\\/:*?"<>|]/g, "_");
-  const { rows } = buildInvoiceRows();
+  const { rows } = getActiveInvoiceData();
   const suffix = rows.length > 8 && state.invPaginate ? `_P${state.invPage}` : "";
   const fileName = `${ymd} ${title}${suffix}.png`;
 
@@ -1809,6 +1953,512 @@ function exportInvoicePng() {
       handleMarkInvoiced(false);
     }
   }, 400);
+}
+
+// ==================== 3B. A4 正式報價單輸出模組 ====================
+
+const DEFAULT_QUOTE_TERMS = [
+  "1. 本報價含 2 次版面微調，逾次或變更原始設計方向將依修改幅度另行報價；交期自確認風格與素材齊全後起算。",
+  "2. 確認製作請簽章回傳並支付 50% 訂金，餘款於完稿交付或發包印刷前結清。",
+  "3. 合版印刷色差 ±10% 屬正常範圍；款項未全額結清前，所有提案與完稿著作財產權歸屬本工作室。",
+  "4. 本報價單自開立日起 14 日內有效，逾期請重新確認單價與檔期。",
+].join("\n");
+
+function syncStudioProfileInputs() {
+  const sp = state.studioProfile;
+  document.querySelectorAll("[data-studio-field]").forEach((el) => {
+    const f = el.dataset.studioField;
+    if (el.type === "checkbox") el.checked = !!sp[f];
+    else el.value = sp[f] !== undefined ? sp[f] : "";
+  });
+}
+
+function getStudioContactParts() {
+  const sp = state.studioProfile;
+  return [
+    sp.contactPerson ? `聯絡人：${sp.contactPerson}` : "",
+    sp.phone ? `電話：${sp.phone}` : "",
+    sp.email ? `Email：${sp.email}` : "",
+  ].filter(Boolean);
+}
+
+function getStudioBankSummary() {
+  const sp = state.studioProfile;
+  if (!sp.showBank) return null;
+  if (!sp.bankName && !sp.accountName && !sp.accountNo) return null;
+  return {
+    bankName: sp.bankName || "",
+    accountName: sp.accountName || "",
+    accountNo: sp.accountNo || "",
+  };
+}
+
+function switchDocCenterTab(mode) {
+  state.docMode = mode === "quote" ? "quote" : "invoice";
+  const isQuote = state.docMode === "quote";
+  $("docTabInvoice").classList.toggle("active", !isQuote);
+  $("docTabQuote").classList.toggle("active", isQuote);
+
+  $("invModeGroup").style.display = isQuote ? "none" : "block";
+  $("invBgGroup").style.display = isQuote ? "none" : "block";
+  $("invOnlyControls").style.display = isQuote ? "none" : "block";
+  $("invoiceStageWrap").style.display = isQuote ? "none" : "block";
+  $("calibControlsPanel").style.display = !isQuote && state.invCalibMode ? "block" : "none";
+
+  $("quoteOnlyControls").style.display = isQuote ? "block" : "none";
+  $("quoteStageWrap").style.display = isQuote ? "block" : "none";
+
+  renderDocumentPreview();
+}
+
+function renderDocumentPreview() {
+  if (state.docMode === "quote") renderQuoteA4Sheet();
+  else renderInvoiceCanvas();
+}
+
+function formatDocDate(ymd) {
+  if (!ymd) return "—";
+  if (state.quoteDateFmt === "ROC") {
+    return toROCDateLong(ymd) || ymd;
+  }
+  return ymd;
+}
+
+function computeQuoteTotals() {
+  const { rows, grandTotal: fallbackTotal } = getActiveInvoiceData();
+  const rowSum = rows.reduce((a, r) => a + num(r.total), 0);
+  const subTotal = rowSum > 0 ? rowSum : fallbackTotal;
+  const taxAmt = state.quoteTaxIncl ? Math.round(subTotal * 0.05) : 0;
+  const total = subTotal + taxAmt;
+  return { rows, subTotal, taxAmt, total };
+}
+
+function renderQuoteA4Sheet() {
+  const sheet = $("quoteA4Sheet");
+  if (!sheet) return;
+  const { rows, subTotal, taxAmt, total } = computeQuoteTotals();
+  if ($("quoteTotalHint")) $("quoteTotalHint").textContent = `NT$ ${fmtPlain(total)}`;
+
+  const logoSrc = getActiveLogoSrc();
+  const logoHtml = logoSrc
+    ? `<img src="${esc(logoSrc)}" alt="AR 宅在家 × 企劃設計" />`
+    : DEFAULT_AR_LOGO_SVG;
+
+  const title = ($("invDocTitle").value || "設計企劃專案").trim();
+  const company = ($("invCompany").value || "—").trim();
+  const contact = ($("quoteContact").value || "—").trim();
+  const phone = ($("quoteClientPhone").value || "—").trim();
+  const qDate = formatDocDate($("invDate").value || todayYMD());
+  const validDate = formatDocDate($("quoteValidUntil").value || addDaysYMD(todayYMD(), 14));
+  const studioName = (state.studioProfile.studioName || DEFAULT_STUDIO_PROFILE.studioName).trim();
+  const studioParts = getStudioContactParts();
+  const bankObj = getStudioBankSummary();
+  const terms = ($("quoteTerms").value || DEFAULT_QUOTE_TERMS).trim();
+
+  const bankHtml = bankObj
+    ? `<div class="qa4-bank-box">
+         <div style="font-weight:500;color:#09090b;margin-bottom:2px;">匯款帳號資訊</div>
+         <div>${[
+           bankObj.bankName ? `銀行：${esc(bankObj.bankName)}` : "",
+           bankObj.accountName ? `戶名：${esc(bankObj.accountName)}` : "",
+         ].filter(Boolean).join(" ｜ ")}</div>
+         ${bankObj.accountNo ? `<div class="num" style="font-weight:500;color:#09090b;">帳號：${esc(bankObj.accountNo)}</div>` : ""}
+       </div>`
+    : "";
+
+  const rowsHtml = rows.length
+    ? rows
+        .map((r, i) => {
+          const qtyStr = r.qty !== "" && r.qty !== undefined ? String(r.qty) : "1";
+          const unitVal = r.unit !== "" && r.unit !== undefined ? fmtPlain(r.unit) : r.total !== "" ? fmtPlain(r.total) : "—";
+          const totVal = r.total !== "" && r.total !== undefined ? fmtPlain(r.total) : "—";
+          return `
+            <tr>
+              <td class="num" style="color:#71717a;width:36px;">${String(i + 1).padStart(2, "0")}</td>
+              <td>
+                <div style="font-weight:500;">${esc(r.name || "—")}</div>
+                ${r.remark ? `<div style="font-size:11px;color:#71717a;margin-top:2px;">${esc(r.remark)}</div>` : ""}
+              </td>
+              <td class="num" style="text-align:right;width:54px;">${esc(qtyStr)}</td>
+              <td class="num" style="text-align:right;width:88px;">${esc(unitVal)}</td>
+              <td class="num" style="text-align:right;width:96px;font-weight:500;">${esc(totVal)}</td>
+            </tr>
+          `;
+        })
+        .join("")
+    : `<tr><td colspan="5" style="text-align:center;color:#71717a;padding:28px 0;">請於左側勾選案件或新增報價明細列</td></tr>`;
+
+  sheet.innerHTML = `
+    <div>
+      <div class="qa4-head">
+        <div class="qa4-brand">
+          ${logoHtml}
+          <div>
+            <div style="font-size:15px;font-weight:500;letter-spacing:0.04em;">${esc(studioName)}</div>
+            ${studioParts.length ? `<div style="font-size:11px;color:#52525b;margin-top:4px;">${esc(studioParts.join(" ｜ "))}</div>` : ""}
+          </div>
+        </div>
+        <div class="qa4-title-wrap">
+          <div class="qa4-title">報 價 單</div>
+          <div class="qa4-sub">QUOTATION</div>
+        </div>
+      </div>
+
+      <div class="qa4-meta-grid">
+        <div>
+          <div class="qa4-meta-row"><span class="qa4-meta-lbl">客戶單位</span><strong>${esc(company)}</strong></div>
+          <div class="qa4-meta-row"><span class="qa4-meta-lbl">聯絡窗口</span><span>${esc(contact)}</span></div>
+          <div class="qa4-meta-row"><span class="qa4-meta-lbl">聯絡方式</span><span>${esc(phone)}</span></div>
+        </div>
+        <div>
+          <div class="qa4-meta-row"><span class="qa4-meta-lbl">專案名稱</span><strong>${esc(title)}</strong></div>
+          <div class="qa4-meta-row"><span class="qa4-meta-lbl">報價日期</span><span class="num">${esc(qDate)}</span></div>
+          <div class="qa4-meta-row"><span class="qa4-meta-lbl">有效期限</span><span class="num">${esc(validDate)}</span></div>
+        </div>
+      </div>
+
+      <table class="qa4-table">
+        <thead>
+          <tr>
+            <th style="width:36px;">#</th>
+            <th>項目明細與規格說明</th>
+            <th style="text-align:right;width:54px;">數量</th>
+            <th style="text-align:right;width:88px;">單價</th>
+            <th style="text-align:right;width:96px;">小計</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div class="qa4-totals">
+        <div class="qa4-total-row">
+          <span style="color:#71717a;">未稅小計</span>
+          <span class="num">NT$ ${fmtPlain(subTotal)}</span>
+        </div>
+        ${
+          state.quoteTaxIncl
+            ? `<div class="qa4-total-row">
+                 <span style="color:#71717a;">營業稅 (5%)</span>
+                 <span class="num">NT$ ${fmtPlain(taxAmt)}</span>
+               </div>`
+            : `<div class="qa4-total-row">
+                 <span style="color:#71717a;">稅別</span>
+                 <span>未稅報價</span>
+               </div>`
+        }
+        <div class="qa4-total-row grand">
+          <span>${state.quoteTaxIncl ? "含稅總計" : "報價總計"}</span>
+          <span class="num">NT$ ${fmtPlain(total)}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="qa4-foot">
+      <div>
+        <div style="font-weight:500;color:#09090b;margin-bottom:5px;">報價說明與條款</div>
+        <div class="qa4-terms">${esc(terms)}</div>
+        ${bankHtml}
+      </div>
+      <div class="qa4-sign-box">
+        <div style="font-weight:500;color:#09090b;">客戶確認簽章</div>
+        <div style="border-top:1px solid #d4d4d8;padding-top:5px;font-size:10.5px;color:#71717a;">
+          簽名 / 日期
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function drawCanvasARLogo(ctx, x, y, size) {
+  const s = size / 28;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.strokeStyle = "#09090b";
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(1.5, 1.5, 25, 25);
+  ctx.beginPath();
+  ctx.moveTo(5.2, 20.5);
+  ctx.lineTo(9.4, 7.5);
+  ctx.lineTo(13.6, 20.5);
+  ctx.moveTo(6.8, 16);
+  ctx.lineTo(12, 16);
+  ctx.moveTo(16.2, 20.5);
+  ctx.lineTo(16.2, 7.5);
+  ctx.lineTo(20.4, 7.5);
+  ctx.bezierCurveTo(22.2, 7.5, 23.2, 8.7, 23.2, 10.6);
+  ctx.bezierCurveTo(23.2, 12.5, 22.2, 13.7, 20.4, 13.7);
+  ctx.lineTo(16.2, 13.7);
+  ctx.moveTo(19.6, 13.7);
+  ctx.lineTo(23.4, 20.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function exportQuotePng() {
+  const { rows, subTotal, taxAmt, total } = computeQuoteTotals();
+  const canvas = document.createElement("canvas");
+  canvas.width = 1240;
+  canvas.height = 1754;
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width;
+  const h = canvas.height;
+  const padX = 84;
+  const rightX = w - padX;
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+
+  const finishDraw = (logoImg) => {
+    if (logoImg) {
+      const lh = 56;
+      const lw = Math.min(180, (logoImg.naturalWidth / Math.max(1, logoImg.naturalHeight)) * lh);
+      ctx.drawImage(logoImg, padX, 82, lw, lh);
+      var brandX = padX + lw + 18;
+    } else {
+      drawCanvasARLogo(ctx, padX, 84, 52);
+      var brandX = padX + 70;
+    }
+
+    const studioName = (state.studioProfile.studioName || DEFAULT_STUDIO_PROFILE.studioName).trim();
+    const studioParts = getStudioContactParts();
+    ctx.fillStyle = "#09090b";
+    ctx.textAlign = "left";
+    ctx.font = '500 22px "Noto Sans TC", sans-serif';
+    ctx.fillText(studioName, brandX, 114);
+    if (studioParts.length) {
+      ctx.fillStyle = "#52525b";
+      ctx.font = '400 15px "Noto Sans TC", sans-serif';
+      ctx.fillText(studioParts.join(" ｜ "), brandX, 144);
+    }
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#09090b";
+    ctx.font = '600 38px "Noto Serif TC", serif';
+    ctx.fillText("報 價 單", rightX, 118);
+    ctx.fillStyle = "#71717a";
+    ctx.font = '400 15px "Inter", sans-serif';
+    ctx.fillText("QUOTATION", rightX, 145);
+
+    ctx.strokeStyle = "#09090b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(padX, 184);
+    ctx.lineTo(rightX, 184);
+    ctx.stroke();
+
+    const title = ($("invDocTitle").value || "設計企劃專案").trim();
+    const company = ($("invCompany").value || "—").trim();
+    const contact = ($("quoteContact").value || "—").trim();
+    const phone = ($("quoteClientPhone").value || "—").trim();
+    const qDate = formatDocDate($("invDate").value || todayYMD());
+    const validDate = formatDocDate($("quoteValidUntil").value || addDaysYMD(todayYMD(), 14));
+
+    const drawMeta = (lbl, val, x, y, bold = false) => {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#71717a";
+      ctx.font = '400 17px "Noto Sans TC", sans-serif';
+      ctx.fillText(lbl, x, y);
+      ctx.fillStyle = "#09090b";
+      ctx.font = `${bold ? "600" : "400"} 19px "Noto Sans TC", sans-serif`;
+      ctx.fillText(val, x + 96, y);
+    };
+    drawMeta("客戶單位", company, padX, 226, true);
+    drawMeta("聯絡窗口", contact, padX, 260, false);
+    drawMeta("聯絡方式", phone, padX, 294, false);
+    drawMeta("專案名稱", title, 660, 226, true);
+    drawMeta("報價日期", qDate, 660, 260, false);
+    drawMeta("有效期限", validDate, 660, 294, false);
+
+    ctx.strokeStyle = "#e4e4e7";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padX, 322);
+    ctx.lineTo(rightX, 322);
+    ctx.stroke();
+
+    let y = 374;
+    ctx.fillStyle = "#fafafa";
+    ctx.fillRect(padX, y - 30, rightX - padX, 40);
+    ctx.strokeStyle = "#09090b";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padX, y + 10);
+    ctx.lineTo(rightX, y + 10);
+    ctx.stroke();
+
+    ctx.fillStyle = "#52525b";
+    ctx.font = '500 17px "Noto Sans TC", sans-serif';
+    ctx.textAlign = "left";
+    ctx.fillText("#", padX + 10, y - 4);
+    ctx.fillText("項目明細與規格說明", padX + 60, y - 4);
+    ctx.textAlign = "right";
+    ctx.fillText("數量", 880, y - 4);
+    ctx.fillText("單價", 1015, y - 4);
+    ctx.fillText("小計", rightX - 10, y - 4);
+
+    y += 46;
+    rows.slice(0, 14).forEach((r, idx) => {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#71717a";
+      ctx.font = '400 17px "Inter", monospace';
+      ctx.fillText(String(idx + 1).padStart(2, "0"), padX + 10, y);
+
+      ctx.fillStyle = "#09090b";
+      ctx.font = '500 19px "Noto Sans TC", sans-serif';
+      ctx.fillText(String(r.name || "—").slice(0, 32), padX + 60, y);
+
+      const qtyStr = r.qty !== "" && r.qty !== undefined ? String(r.qty) : "1";
+      const unitVal = r.unit !== "" && r.unit !== undefined ? fmtPlain(r.unit) : r.total !== "" ? fmtPlain(r.total) : "—";
+      const totVal = r.total !== "" && r.total !== undefined ? fmtPlain(r.total) : "—";
+
+      ctx.textAlign = "right";
+      ctx.font = '400 18px "Inter", monospace';
+      ctx.fillText(qtyStr, 880, y);
+      ctx.fillText(unitVal, 1015, y);
+      ctx.font = '500 18px "Inter", monospace';
+      ctx.fillText(totVal, rightX - 10, y);
+
+      if (r.remark) {
+        y += 24;
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#71717a";
+        ctx.font = '400 15px "Noto Sans TC", sans-serif';
+        ctx.fillText(String(r.remark).slice(0, 44), padX + 60, y);
+      }
+
+      y += 22;
+      ctx.strokeStyle = "#e4e4e7";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padX, y);
+      ctx.lineTo(rightX, y);
+      ctx.stroke();
+      y += 34;
+    });
+
+    const ty = Math.max(y + 18, 1240);
+    ctx.strokeStyle = "#09090b";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(790, ty);
+    ctx.lineTo(rightX, ty);
+    ctx.stroke();
+
+    ctx.font = '400 18px "Noto Sans TC", sans-serif';
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#71717a";
+    ctx.fillText("未稅小計", 790, ty + 34);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#09090b";
+    ctx.fillText(`NT$ ${fmtPlain(subTotal)}`, rightX - 10, ty + 34);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#71717a";
+    ctx.fillText(state.quoteTaxIncl ? "營業稅 (5%)" : "稅別", 790, ty + 68);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#09090b";
+    ctx.fillText(state.quoteTaxIncl ? `NT$ ${fmtPlain(taxAmt)}` : "未稅報價", rightX - 10, ty + 68);
+
+    ctx.strokeStyle = "#e4e4e7";
+    ctx.beginPath();
+    ctx.moveTo(790, ty + 84);
+    ctx.lineTo(rightX, ty + 84);
+    ctx.stroke();
+
+    ctx.font = '600 24px "Noto Sans TC", sans-serif';
+    ctx.textAlign = "left";
+    ctx.fillText(state.quoteTaxIncl ? "含稅總計" : "報價總計", 790, ty + 120);
+    ctx.textAlign = "right";
+    ctx.fillText(`NT$ ${fmtPlain(total)}`, rightX - 10, ty + 120);
+
+    // 底部條款與回簽
+    const fy = h - 300;
+    ctx.strokeStyle = "#e4e4e7";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padX, fy);
+    ctx.lineTo(rightX, fy);
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#09090b";
+    ctx.font = '500 17px "Noto Sans TC", sans-serif';
+    ctx.fillText("報價說明與條款", padX, fy + 32);
+
+    ctx.fillStyle = "#52525b";
+    ctx.font = '400 14.5px "Noto Sans TC", sans-serif';
+    const termsLines = ($("quoteTerms").value || DEFAULT_QUOTE_TERMS).split(/\r?\n/).slice(0, 6);
+    let tyCursor = fy + 58;
+    termsLines.forEach((line) => {
+      ctx.fillText(line, padX, tyCursor);
+      tyCursor += 23;
+    });
+
+    const bankObj = getStudioBankSummary();
+    if (bankObj) {
+      const boxTop = tyCursor + 6;
+      ctx.fillStyle = "#fafafa";
+      ctx.fillRect(padX, boxTop, 680, 68);
+      ctx.strokeStyle = "#e4e4e7";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padX, boxTop, 680, 68);
+
+      ctx.fillStyle = "#09090b";
+      ctx.font = '500 14px "Noto Sans TC", sans-serif';
+      const line1 = [
+        bankObj.bankName ? `銀行：${bankObj.bankName}` : "",
+        bankObj.accountName ? `戶名：${bankObj.accountName}` : "",
+      ].filter(Boolean).join(" ｜ ");
+      ctx.fillText(`匯款帳號資訊${line1 ? "  ·  " + line1 : ""}`, padX + 12, boxTop + 26);
+      if (bankObj.accountNo) {
+        ctx.font = '500 15px "Inter", monospace';
+        ctx.fillText(`帳號：${bankObj.accountNo}`, padX + 12, boxTop + 50);
+      }
+    }
+
+    ctx.strokeStyle = "#d4d4d8";
+    ctx.strokeRect(820, fy + 26, rightX - 820, 150);
+    ctx.fillStyle = "#09090b";
+    ctx.font = '500 17px "Noto Sans TC", sans-serif';
+    ctx.fillText("客戶確認簽章", 840, fy + 56);
+    ctx.strokeStyle = "#d4d4d8";
+    ctx.beginPath();
+    ctx.moveTo(840, fy + 142);
+    ctx.lineTo(rightX - 20, fy + 142);
+    ctx.stroke();
+    ctx.fillStyle = "#71717a";
+    ctx.font = '400 15px "Noto Sans TC", sans-serif';
+    ctx.fillText("簽名 / 日期", 840, fy + 166);
+
+    const ymd = ($("invDate").value || todayYMD()).replace(/-/g, "");
+    const safeTitle = title.replace(/[\\/:*?"<>|]/g, "_");
+    const fileName = `${ymd} 報價單_${safeTitle}.png`;
+    const a = document.createElement("a");
+    a.download = fileName;
+    a.href = canvas.toDataURL("image/png", 1.0);
+    a.click();
+    showToast(`已匯出 ${fileName}`, "success");
+  };
+
+  const logoSrc = getActiveLogoSrc();
+  if (logoSrc) {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => finishDraw(img);
+    img.onerror = () => finishDraw(null);
+    img.src = logoSrc;
+  } else {
+    finishDraw(null);
+  }
+}
+
+function printQuoteA4() {
+  document.body.classList.add("printing-quote");
+  const cleanup = () => document.body.classList.remove("printing-quote");
+  window.addEventListener("afterprint", cleanup, { once: true });
+  window.print();
+  setTimeout(cleanup, 1500);
 }
 
 // ==================== 4. 窗口客戶庫 ====================
@@ -2059,6 +2709,7 @@ async function handleSaveProjectDrawer() {
       細項估價加總: $("dEstSum").value,
       實際對外報價: $("dQuote").value,
       已收款項: $("dPaid").value,
+      實支成本: $("dActualCost").value,
       接案日期: $("dStartDate").value,
       預計死線: $("dDeadline").value,
       結案日期: $("dCloseDate").value,
@@ -2143,6 +2794,7 @@ function openItemModal(item = null) {
     $("imQty").value = item["數量"] !== "" ? item["數量"] : "";
     $("imUnitPrice").value = item["單價"] !== "" ? item["單價"] : "";
     $("imCost").value = item["內部估計費用"] !== "" ? item["內部估計費用"] : "";
+    $("imActualCost").value = item["實支成本"] !== "" && item["實支成本"] !== undefined ? item["實支成本"] : "";
     $("imFileUrl").value = item["完稿圖檔雲端連結"] || "";
     $("imNotes").value = item["規格與備註"] || "";
     $("imDone").checked = !!item["是否完成"];
@@ -2168,6 +2820,7 @@ async function handleSaveItem(e) {
     數量: $("imQty").value,
     單價: $("imUnitPrice").value,
     內部估計費用: $("imCost").value,
+    實支成本: $("imActualCost").value,
     完稿圖檔雲端連結: $("imFileUrl").value.trim(),
     規格與備註: $("imNotes").value.trim(),
     是否完成: $("imDone").checked,
@@ -2347,7 +3000,7 @@ async function handleDeleteStatus(name) {
 async function handleMarkInvoiced(force = false) {
   const ids = Array.from(state.invSelectedIds);
   if (!ids.length) return showToast("請先勾選請款案件", "warning");
-  const { grandTotal } = buildInvoiceRows();
+  const { grandTotal } = getActiveInvoiceData();
   const invDate = $("invDate").value || todayYMD();
   const title = ($("invDocTitle").value || "請款單").trim();
   try {
@@ -2385,7 +3038,10 @@ function switchView(view) {
   document.querySelectorAll(".view-panel").forEach((p) => {
     p.classList.toggle("active", p.id === "view-" + view);
   });
-  if (view === "invoices") renderInvoiceCanvas();
+  if (view === "invoices") {
+    renderInvoiceDraftList();
+    renderDocumentPreview();
+  }
   if (view === "reports") renderReportsView();
   window.scrollTo({ top: 0 });
 }
@@ -2525,6 +3181,14 @@ function bindEvents() {
     handleSaveProjectDrawer();
   });
   $("drawerDeleteProjectBtn").addEventListener("click", handleDeleteProjectDrawer);
+  $("drawerCloneProjectBtn").addEventListener("click", openCloneProjectModal);
+  $("cloneProjectForm").addEventListener("submit", handleConfirmCloneProject);
+  $("cloneCheckAllBtn").addEventListener("click", () => {
+    document.querySelectorAll("[data-clone-item]").forEach((cb) => (cb.checked = true));
+  });
+  $("cloneUncheckAllBtn").addEventListener("click", () => {
+    document.querySelectorAll("[data-clone-item]").forEach((cb) => (cb.checked = false));
+  });
   $("drawerAddItemBtn").addEventListener("click", () => openItemModal(null));
   $("dDriveUrl").addEventListener("input", updateDriveOpenLink);
   $("dDeadline").addEventListener("change", () => {
@@ -2610,22 +3274,185 @@ function bindEvents() {
   $("exportReportCsvBtn").addEventListener("click", exportReportCsv);
   $("printReportBtn").addEventListener("click", () => window.print());
 
+  // 單據中心分頁切換（橫式請款單 / A4 正式報價單）
+  $("docTabInvoice").addEventListener("click", () => switchDocCenterTab("invoice"));
+  $("docTabQuote").addEventListener("click", () => switchDocCenterTab("quote"));
+
+  $("quoteTaxExclBtn").addEventListener("click", () => {
+    state.quoteTaxIncl = false;
+    $("quoteTaxExclBtn").classList.add("active");
+    $("quoteTaxInclBtn").classList.remove("active");
+    renderQuoteA4Sheet();
+  });
+  $("quoteTaxInclBtn").addEventListener("click", () => {
+    state.quoteTaxIncl = true;
+    $("quoteTaxInclBtn").classList.add("active");
+    $("quoteTaxExclBtn").classList.remove("active");
+    renderQuoteA4Sheet();
+  });
+  $("quoteDateADBtn").addEventListener("click", () => {
+    state.quoteDateFmt = "AD";
+    $("quoteDateADBtn").classList.add("active");
+    $("quoteDateROCBtn").classList.remove("active");
+    renderQuoteA4Sheet();
+  });
+  $("quoteDateROCBtn").addEventListener("click", () => {
+    state.quoteDateFmt = "ROC";
+    $("quoteDateROCBtn").classList.add("active");
+    $("quoteDateADBtn").classList.remove("active");
+    renderQuoteA4Sheet();
+  });
+  ["quoteValidUntil", "quoteContact", "quoteClientPhone"].forEach((id) =>
+    $(id).addEventListener("input", renderQuoteA4Sheet)
+  );
+  document.querySelectorAll("[data-studio-field]").forEach((el) => {
+    const evtName = el.type === "checkbox" ? "change" : "input";
+    el.addEventListener(evtName, () => {
+      const f = el.dataset.studioField;
+      state.studioProfile[f] = el.type === "checkbox" ? el.checked : el.value;
+      try {
+        localStorage.setItem(KEYS.STUDIO_PROFILE, JSON.stringify(state.studioProfile));
+      } catch (e) {}
+      document.querySelectorAll(`[data-studio-field="${f}"]`).forEach((other) => {
+        if (other === el) return;
+        if (other.type === "checkbox") other.checked = !!state.studioProfile[f];
+        else other.value = state.studioProfile[f];
+      });
+      if (state.docMode === "quote") renderQuoteA4Sheet();
+    });
+  });
+
+  // 報價單本次微調條款（不覆蓋預設模板）
+  $("quoteTerms").addEventListener("input", renderQuoteA4Sheet);
+  $("setDefaultQuoteTermsBtn").addEventListener("click", () => {
+    const val = $("quoteTerms").value.trim() || DEFAULT_QUOTE_TERMS;
+    try {
+      localStorage.setItem(KEYS.QUOTE_TERMS, val);
+    } catch (e) {}
+    if ($("prefDefaultQuoteTerms")) $("prefDefaultQuoteTerms").value = val;
+    showToast("已設為預設報價條款", "success", 1800);
+  });
+
+  // 偏好設定：預設報價條款模板
+  $("prefDefaultQuoteTerms").addEventListener("input", () => {
+    const val = $("prefDefaultQuoteTerms").value;
+    try {
+      localStorage.setItem(KEYS.QUOTE_TERMS, val);
+    } catch (e) {}
+    $("quoteTerms").value = val;
+    if (state.docMode === "quote") renderQuoteA4Sheet();
+  });
+  $("prefResetQuoteTermsBtn").addEventListener("click", () => {
+    try {
+      localStorage.setItem(KEYS.QUOTE_TERMS, DEFAULT_QUOTE_TERMS);
+    } catch (e) {}
+    $("prefDefaultQuoteTerms").value = DEFAULT_QUOTE_TERMS;
+    $("quoteTerms").value = DEFAULT_QUOTE_TERMS;
+    if (state.docMode === "quote") renderQuoteA4Sheet();
+    showToast("已恢復系統預設條款", "success", 1800);
+  });
+  $("exportQuotePngBtn").addEventListener("click", exportQuotePng);
+  $("printQuoteA4Btn").addEventListener("click", printQuoteA4);
+
   // 請款單
   $("invModeABtn").addEventListener("click", () => {
     state.invMode = "A";
     state.invMergeByZone = false;
+    state.invDraftRows = null;
+    state.invDraftDirty = false;
     state.invPage = 1;
     $("invModeABtn").classList.add("active");
     $("invModeBBtn").classList.remove("active");
-    renderInvoiceCanvas();
+    renderInvoiceDraftList();
+    renderDocumentPreview();
   });
   $("invModeBBtn").addEventListener("click", () => {
     state.invMode = "B";
     state.invMergeByZone = false;
+    state.invDraftRows = null;
+    state.invDraftDirty = false;
     state.invPage = 1;
     $("invModeBBtn").classList.add("active");
     $("invModeABtn").classList.remove("active");
-    renderInvoiceCanvas();
+    renderInvoiceDraftList();
+    renderDocumentPreview();
+  });
+
+  $("invResetDraftBtn").addEventListener("click", () => {
+    syncInvoiceDraftFromSelection();
+    state.invPage = 1;
+    renderInvoiceDraftList();
+    renderDocumentPreview();
+    showToast("已還原預設明細", "success", 1600);
+  });
+
+  $("invAddRowBtn").addEventListener("click", () => {
+    if (!Array.isArray(state.invDraftRows)) syncInvoiceDraftFromSelection();
+    state.invDraftRows.push({
+      name: "臨時追加項目",
+      qty: state.invMode === "A" ? 1 : "",
+      unit: state.invMode === "A" ? 0 : "",
+      total: state.invMode === "A" ? 0 : "",
+      remark: "",
+      isCustom: true,
+    });
+    state.invDraftDirty = true;
+    renderInvoiceDraftList();
+    renderDocumentPreview();
+    const listEl = $("invDraftList");
+    if (listEl) listEl.scrollTop = listEl.scrollHeight;
+  });
+
+  $("invDraftList").addEventListener("input", (e) => {
+    const inp = e.target.closest("[data-inv-draft]");
+    if (!inp || !Array.isArray(state.invDraftRows)) return;
+    const idx = Number(inp.dataset.idx);
+    const field = inp.dataset.invDraft;
+    const row = state.invDraftRows[idx];
+    if (!row) return;
+    state.invDraftDirty = true;
+
+    if (field === "name" || field === "remark") {
+      row[field] = inp.value;
+    } else {
+      row[field] = inp.value === "" ? "" : Number(inp.value);
+      if (state.invMode === "A" && (field === "qty" || field === "unit")) {
+        const q = row.qty === "" ? 1 : num(row.qty);
+        const u = num(row.unit);
+        if (row.unit !== "") {
+          row.total = Math.round(q * u);
+          const totalInp = $("invDraftList").querySelector(`[data-inv-draft="total"][data-idx="${idx}"]`);
+          if (totalInp) totalInp.value = row.total;
+        }
+      }
+    }
+    renderDocumentPreview();
+  });
+
+  $("invDraftList").addEventListener("click", (e) => {
+    const moveBtn = e.target.closest("[data-inv-move]");
+    if (moveBtn && Array.isArray(state.invDraftRows)) {
+      const idx = Number(moveBtn.dataset.idx);
+      const delta = Number(moveBtn.dataset.invMove);
+      const nextIdx = idx + delta;
+      if (nextIdx >= 0 && nextIdx < state.invDraftRows.length) {
+        const tmp = state.invDraftRows[idx];
+        state.invDraftRows[idx] = state.invDraftRows[nextIdx];
+        state.invDraftRows[nextIdx] = tmp;
+        state.invDraftDirty = true;
+        renderInvoiceDraftList();
+        renderDocumentPreview();
+      }
+      return;
+    }
+    const delBtn = e.target.closest("[data-inv-del]");
+    if (delBtn && Array.isArray(state.invDraftRows)) {
+      const idx = Number(delBtn.dataset.invDel);
+      state.invDraftRows.splice(idx, 1);
+      state.invDraftDirty = true;
+      renderInvoiceDraftList();
+      renderDocumentPreview();
+    }
   });
 
   $("invBgUpload").addEventListener("change", (e) => {
@@ -2655,9 +3482,16 @@ function bindEvents() {
   });
 
   $("invClientFilter").addEventListener("change", renderInvoiceChecklist);
-  ["invDocTitle", "invDate", "invCompany", "invDefaultRemark"].forEach((id) =>
-    $(id).addEventListener("input", renderInvoiceCanvas)
+  ["invDocTitle", "invDate", "invCompany"].forEach((id) =>
+    $(id).addEventListener("input", renderDocumentPreview)
   );
+  $("invDefaultRemark").addEventListener("input", () => {
+    if (!state.invDraftDirty) {
+      state.invDraftRows = null;
+      renderInvoiceDraftList();
+    }
+    renderDocumentPreview();
+  });
   $("toggleCalibBtn").addEventListener("click", () => {
     state.invCalibMode = !state.invCalibMode;
     renderInvoiceCanvas();
@@ -2725,6 +3559,13 @@ function bindEvents() {
     state.token = "";
     $("loginToken").value = "";
     $("authOverlay").classList.remove("hidden");
+  });
+
+  $("exportBackupJsonBtn").addEventListener("click", exportFullBackupJson);
+  $("importBackupJsonInput").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) handleLoadBackupJsonFile(file);
+    e.target.value = "";
   });
 
   // 雙擊原地編輯金額
@@ -2867,13 +3708,19 @@ function bindEvents() {
 
     if (e.target.id === "invAutoMergeBtn") {
       state.invMergeByProject = true;
+      state.invDraftRows = null;
+      state.invDraftDirty = false;
       state.invPage = 1;
+      renderInvoiceDraftList();
       renderInvoiceCanvas();
       return;
     }
     if (e.target.id === "invMergeZoneBtn") {
       state.invMergeByZone = true;
+      state.invDraftRows = null;
+      state.invDraftDirty = false;
       state.invPage = 1;
+      renderInvoiceDraftList();
       renderInvoiceCanvas();
       showToast("已依分區合併列項", "success", 1800);
       return;
@@ -2927,12 +3774,17 @@ function bindEvents() {
         if (!$("invCompany").value.trim()) $("invCompany").value = (cObj && cObj["公司抬頭"]) || f["公司抬頭"] || f["窗口名稱"] || "";
         if (!$("invDefaultRemark").value.trim()) $("invDefaultRemark").value = f["公司抬頭"] || (cObj && cObj["備註簡稱"]) || f["窗口名稱"] || "";
         if (!$("invDocTitle").value.trim() || selected.length === 1) $("invDocTitle").value = f["案件名稱"];
+        if ($("quoteContact") && !$("quoteContact").value.trim()) $("quoteContact").value = f["窗口名稱"] || "";
+        if ($("quoteClientPhone") && !$("quoteClientPhone").value.trim()) $("quoteClientPhone").value = (cObj && cObj["聯絡方式"]) || "";
       }
       state.invMergeByProject = false;
       state.invMergeByZone = false;
+      state.invDraftRows = null;
+      state.invDraftDirty = false;
       state.invPage = 1;
       renderInvoiceChecklist();
-      renderInvoiceCanvas();
+      renderInvoiceDraftList();
+      renderDocumentPreview();
     }
   });
 
@@ -3603,6 +4455,8 @@ function handoffProjectsToInvoice(pids) {
   state.invSelectedIds = new Set(pids);
   state.invMergeByProject = targets.length > 1;
   state.invMergeByZone = false;
+  state.invDraftRows = null;
+  state.invDraftDirty = false;
   state.invPaginate = false;
   state.invPage = 1;
 
@@ -3614,6 +4468,7 @@ function handoffProjectsToInvoice(pids) {
 
   switchView("invoices");
   renderInvoiceChecklist();
+  renderInvoiceDraftList();
   renderInvoiceCanvas();
   showToast(`已帶入 ${targets.length} 筆案件至請款單`, "success");
 }
@@ -3898,6 +4753,214 @@ function handleAssistantQuery(rawText) {
   );
 }
 
+// ==================== 一鍵「複製歷史案件為模板」 ====================
+
+function openCloneProjectModal() {
+  const src = state.projects.find((p) => p["Project_ID"] === state.activeProjectId);
+  if (!src) return;
+  const items = getProjectItems(src["Project_ID"]);
+
+  $("cloneName").value = `${src["案件名稱"]} (複製)`;
+  $("cloneContact").value = src["窗口名稱"] || "";
+  $("cloneCompany").value = src["公司抬頭"] || "";
+  $("cloneQuote").value = src["實際對外報價"] !== "" ? src["實際對外報價"] : "";
+  $("cloneStartDate").value = todayYMD();
+  $("cloneDeadline").value = "";
+  $("cloneNotes").value = src["客戶討論備註"] || "";
+
+  const closedSet = new Set(state.statuses.filter((s) => s["自動補填結案日"]).map((s) => s["進度名稱"]));
+  const defStatus =
+    state.statuses.find((s) => s["進度名稱"] === "進行中")?.["進度名稱"] ||
+    state.statuses.find((s) => !closedSet.has(s["進度名稱"]))?.["進度名稱"] ||
+    (state.statuses[0] && state.statuses[0]["進度名稱"]) ||
+    "進行中";
+  $("cloneStatus").innerHTML = state.statuses
+    .map((s) => `<option value="${esc(s["進度名稱"])}">${esc(s["進度名稱"])}</option>`)
+    .join("");
+  $("cloneStatus").value = defStatus;
+
+  const box = $("cloneItemsChecklist");
+  if (!items.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:32px 12px;">原案件尚無設計細項</div>`;
+  } else {
+    box.innerHTML = items
+      .map((it, idx) => {
+        const cost = it["內部估計費用"] !== "" ? num(it["內部估計費用"]) : num(it["數量"]) * num(it["單價"]);
+        const flags = [it["需給檔"] ? "交檔" : "", it["需印刷"] ? "印刷" : ""].filter(Boolean).join(" / ");
+        return `
+          <label style="display:flex;align-items:flex-start;gap:8px;padding:7px 8px;border-bottom:1px solid var(--border);cursor:pointer;font-size:12px;">
+            <input type="checkbox" data-clone-item="${esc(it["Item_ID"])}" data-idx="${idx}" checked style="margin-top:2px;accent-color:var(--ink-primary);" />
+            <div style="flex:1;min-width:0;">
+              <div style="font-weight:500;">${esc(it["細項名稱"])}</div>
+              <div style="color:var(--ink-secondary);font-size:11px;">
+                ${esc([it["所屬分區"], flags, it["規格與備註"]].filter(Boolean).join(" · ") || "一般細項")}
+              </div>
+            </div>
+            <span class="num" style="color:var(--ink-secondary);">${cost > 0 ? fmtMoney(cost) : "—"}</span>
+          </label>
+        `;
+      })
+      .join("");
+  }
+
+  openModal("cloneProjectModal");
+}
+
+async function handleConfirmCloneProject(e) {
+  e.preventDefault();
+  const src = state.projects.find((p) => p["Project_ID"] === state.activeProjectId);
+  if (!src) return;
+  const newName = $("cloneName").value.trim();
+  if (!newName) return showToast("請填寫新案件名稱", "warning");
+
+  const srcItems = getProjectItems(src["Project_ID"]);
+  const checkedIds = new Set(
+    Array.from(document.querySelectorAll("[data-clone-item]:checked")).map((cb) => cb.dataset.cloneItem)
+  );
+  const pickedItems = srcItems.filter((it) => checkedIds.has(it["Item_ID"]));
+
+  const btn = $("cloneConfirmBtn");
+  btn.disabled = true;
+  btn.textContent = "建立中...";
+
+  try {
+    const res = await apiPost("createProject", {
+      案件名稱: newName,
+      窗口名稱: $("cloneContact").value.trim(),
+      公司抬頭: $("cloneCompany").value.trim(),
+      案件進度: $("cloneStatus").value || "進行中",
+      實際對外報價: $("cloneQuote").value !== "" ? Number($("cloneQuote").value) : "",
+      已收款項: 0,
+      接案日期: $("cloneStartDate").value.trim() || todayYMD(),
+      預計死線: $("cloneDeadline").value.trim(),
+      結案日期: "",
+      客戶討論備註: $("cloneNotes").value.trim(),
+    });
+
+    const createdProj = res.data;
+    const newPid = createdProj["Project_ID"];
+
+    for (let i = 0; i < pickedItems.length; i++) {
+      const it = pickedItems[i];
+      await apiPost("createItem", {
+        Project_ID: newPid,
+        所屬分區: it["所屬分區"] || "",
+        細項名稱: it["細項名稱"],
+        數量: it["數量"] !== "" ? it["數量"] : "",
+        單價: it["單價"] !== "" ? it["單價"] : "",
+        內部估計費用: it["內部估計費用"] !== "" ? it["內部估計費用"] : "",
+        規格與備註: it["規格與備註"] || "",
+        是否完成: false,
+        需給檔: !!it["需給檔"],
+        已給檔: false,
+        需印刷: !!it["需印刷"],
+        已印刷: false,
+        recalcEstimate: i === pickedItems.length - 1,
+      });
+    }
+
+    await loadAllData();
+    closeModal("cloneProjectModal");
+    showToast(`已建立複製案件「${newName}」`, "success");
+    openDrawer(newPid);
+  } catch (err) {
+    showToast("複製建立失敗：" + err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "確認建立新案";
+  }
+}
+
+// ==================== 全庫 JSON 冷備份與唯讀預覽 ====================
+
+function exportFullBackupJson() {
+  const ymd = todayYMD().replace(/-/g, "");
+  const payload = {
+    app: "宅在家 × 企劃設計 MARCOM & DESIGN",
+    exportedAt: new Date().toISOString(),
+    counts: {
+      clients: state.clients.length,
+      projects: state.projects.length,
+      items: state.items.length,
+      statuses: state.statuses.length,
+    },
+    data: {
+      Clients: state.clients,
+      Projects: state.projects,
+      Items: state.items,
+      Statuses: state.statuses,
+    },
+    studioSettings: {
+      studioProfile: state.studioProfile,
+      defaultQuoteTerms: localStorage.getItem(KEYS.QUOTE_TERMS) || DEFAULT_QUOTE_TERMS,
+    },
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `宅在家案件庫備份_${ymd}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast(`已下載宅在家案件庫備份_${ymd}.json`, "success");
+}
+
+function handleLoadBackupJsonFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || "{}"));
+      const data = parsed.data || parsed;
+      const projects = Array.isArray(data.Projects) ? data.Projects : [];
+      const items = Array.isArray(data.Items) ? data.Items : [];
+      const clients = Array.isArray(data.Clients) ? data.Clients : [];
+      const statuses = Array.isArray(data.Statuses) ? data.Statuses : [];
+
+      if (!projects.length && !items.length && !clients.length) {
+        return showToast("備份檔格式不符或無資料", "error");
+      }
+
+      const exportedStr = parsed.exportedAt ? parsed.exportedAt.slice(0, 16).replace("T", " ") : "未知時間";
+      $("backupPreviewMeta").innerHTML = `
+        <div class="rep-metric"><small>備份時間</small><strong class="num" style="font-size:14px;">${esc(exportedStr)}</strong></div>
+        <div class="rep-metric"><small>主案件數</small><strong class="num">${projects.length}</strong></div>
+        <div class="rep-metric"><small>設計細項</small><strong class="num">${items.length}</strong></div>
+        <div class="rep-metric"><small>窗口 / 標籤</small><strong class="num">${clients.length} / ${statuses.length}</strong></div>
+      `;
+
+      const itemCountMap = new Map();
+      items.forEach((it) => {
+        const pid = it["Project_ID"];
+        itemCountMap.set(pid, (itemCountMap.get(pid) || 0) + 1);
+      });
+
+      $("backupPreviewBody").innerHTML = projects.length
+        ? projects
+            .map((p) => {
+              const cnt = itemCountMap.get(p["Project_ID"]) || 0;
+              return `
+                <tr>
+                  <td class="num">${esc(p["Project_ID"] || "—")}</td>
+                  <td style="font-weight:500;">${esc(p["案件名稱"] || "—")}</td>
+                  <td>${esc([p["窗口名稱"], p["公司抬頭"]].filter(Boolean).join(" / ") || "—")}</td>
+                  <td>${esc(p["案件進度"] || "—")}</td>
+                  <td class="num" style="text-align:right;">${fmtMoney(p["實際對外報價"], true)}</td>
+                  <td class="num" style="text-align:right;">${fmtMoney(p["已收款項"])}</td>
+                  <td class="num" style="text-align:right;">${cnt}</td>
+                </tr>
+              `;
+            })
+            .join("")
+        : `<tr><td colspan="7" class="empty-state">備份檔中無案件紀錄</td></tr>`;
+
+      openModal("backupPreviewModal");
+      showToast("已開啟唯讀備份預覽", "success", 1800);
+    } catch (err) {
+      showToast("無法解析 JSON 備份檔：" + err.message, "error");
+    }
+  };
+  reader.readAsText(file, "utf-8");
+}
+
 async function bootstrap() {
   applyTheme(state.theme);
   renderBrandLogos();
@@ -3910,6 +4973,11 @@ async function bootstrap() {
   $("settingApiUrl").value = state.apiUrl;
   $("settingToken").value = state.token;
   $("invDate").value = todayYMD();
+  if ($("quoteValidUntil")) $("quoteValidUntil").value = addDaysYMD(todayYMD(), 14);
+  syncStudioProfileInputs();
+  const savedTerms = localStorage.getItem(KEYS.QUOTE_TERMS) || DEFAULT_QUOTE_TERMS;
+  if ($("quoteTerms")) $("quoteTerms").value = savedTerms;
+  if ($("prefDefaultQuoteTerms")) $("prefDefaultQuoteTerms").value = savedTerms;
 
   bindEvents();
   probeDefaultInvoiceTemplate();

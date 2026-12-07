@@ -1,0 +1,19 @@
+{
+  "name": "宅在家 × 企劃設計",
+  "short_name": "宅在家設計",
+  "description": "MARCOM & DESIGN 接案管理、交期排程與橫式請款單系統",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0A0A0B",
+  "background_color": "#F7F7F8",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
