@@ -2921,3 +2921,134 @@ button:hover > .ico,
     page-break-inside: avoid;
   }
 }
+
+/* ==================== 日曆週視圖與年視圖 ==================== */
+.cal-toolbar {
+  position: relative;
+  z-index: 2;
+}
+.cal-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.cal-week-col {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cal-week-col.today {
+  border-color: var(--st-progress);
+  background: rgba(91, 117, 134, 0.05);
+}
+.cal-week-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.cal-week-dow {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+.cal-week-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+.cal-week-card {
+  text-align: left;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--chip-border, var(--border));
+  border-left: 3px solid var(--chip-col, var(--st-progress));
+  background: var(--chip-bg, var(--bg-subtle));
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+.cal-week-card.urgent {
+  border-color: var(--st-alert);
+  border-left-color: var(--st-alert);
+}
+.cal-week-card-title {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.cal-week-card-meta {
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+  margin-top: 3px;
+}
+.cal-week-empty {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  padding: 8px 2px;
+}
+.cal-year-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.cal-year-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 148px;
+}
+.cal-year-card.today {
+  border-color: var(--st-progress);
+}
+.cal-year-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.cal-year-title-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 2px 4px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.cal-year-title-btn:hover {
+  background: var(--bg-hover);
+}
+.cal-year-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+@media (max-width: 1023px) {
+  .cal-year-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .cal-week-grid {
+    grid-template-columns: 1fr;
+  }
+  .cal-week-col {
+    min-height: auto;
+  }
+  .cal-year-grid {
+    grid-template-columns: 1fr;
+  }
+}
