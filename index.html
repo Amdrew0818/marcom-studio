@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261209i" />
+  <link rel="stylesheet" href="styles.css?v=20261209j" />
 </head>
 <body>
 
@@ -157,7 +157,7 @@
         <div class="conn-status">
           <span class="dot-6" style="background:var(--st-done);"></span>
           <span id="sidebarSyncText" class="num">連線中</span>
-          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261209i</span>
+          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261209j</span>
         </div>
         <button id="sidebarImportBtn" class="btn" type="button" style="width:100%;">
           <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
@@ -245,6 +245,7 @@
 
               <!-- 帳務與交付開關 -->
               <button id="toggleUnpaidOnly" class="pill-btn" type="button">僅看未收款</button>
+              <button id="toggleUrgentOnly" class="pill-btn" type="button">僅看急件</button>
               <button id="toggleTodoFile" class="pill-btn" type="button">待交檔</button>
               <button id="toggleTodoPrint" class="pill-btn" type="button">待印刷</button>
 
@@ -1109,9 +1110,13 @@
   <aside id="projectDrawer" class="drawer" aria-hidden="true">
     <div class="sheet-handle"></div>
     <div class="drawer-header">
-      <div style="min-width:0;display:flex;align-items:center;gap:10px;">
+      <div style="min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <h2 id="drawerProjectTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">案件詳情</h2>
         <span id="drawerPayBadge"></span>
+        <button id="drawerUrgentBtn" class="urgent-toggle-btn" type="button" title="標記或取消急件">
+          <span class="dot-6" style="background:currentColor;"></span>
+          <span>急件</span>
+        </button>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <button id="drawerCloneProjectBtn" class="btn btn-sm" type="button">
@@ -1331,7 +1336,12 @@
           </div>
         </div>
         <div class="form-group">
-          <label for="npNotes">客戶備註</label>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <label for="npNotes" style="margin:0;">客戶備註</label>
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--st-alert);margin:0;">
+              <input id="npUrgent" type="checkbox" style="accent-color:var(--st-alert);" /> 設為急件
+            </label>
+          </div>
           <textarea id="npNotes" class="textarea"></textarea>
         </div>
         <div class="modal-foot">
@@ -1643,6 +1653,6 @@
   <div id="statusPopoverFixed" class="status-popover status-popover-fixed" style="display:none;"></div>
   <div id="toastStack" class="toast-stack"></div>
 
-  <script src="app.js?v=20261209i"></script>
+  <script src="app.js?v=20261209j"></script>
 </body>
 </html>

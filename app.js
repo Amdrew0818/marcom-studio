@@ -49,6 +49,14 @@ const TECH_STATUS_COLORS = {
   校稿發包: "#82717E",
 };
 
+const FALLBACK_STATUSES = [
+  { 進度名稱: "報價中", 莫蘭迪色票: "#78756E", 排序權重: 1, 自動補填結案日: false },
+  { 進度名稱: "進行中", 莫蘭迪色票: "#5B7586", 排序權重: 2, 自動補填結案日: false },
+  { 進度名稱: "校稿發包", 莫蘭迪色票: "#82717E", 排序權重: 3, 自動補填結案日: false },
+  { 進度名稱: "請款中", 莫蘭迪色票: "#A67746", 排序權重: 4, 自動補填結案日: false },
+  { 進度名稱: "已結案", 莫蘭迪色票: "#557360", 排序權重: 5, 自動補填結案日: true },
+];
+
 const DEFAULT_CALIB = {
   titleX: 10.5,
   titleY: 27.5,
@@ -119,7 +127,7 @@ const state = {
   clients: [],
   projects: [],
   items: [],
-  statuses: [],
+  statuses: [...FALLBACK_STATUSES],
   lastSyncedAt: "",
 
   // 案件總覽：搜尋、多維篩選與智能排序
@@ -136,6 +144,7 @@ const state = {
   filterStatus: "",
   filterPay: "",
   filterUnpaidOnly: false,
+  filterUrgentOnly: false,
   filterTodoFile: false,
   filterTodoPrint: false,
   filterClient: "",
@@ -398,6 +407,22 @@ function mergeItemDeadlineToNotes(notes, ymd, rev = 0) {
   return parts.join(" ");
 }
 
+function isProjectUrgent(p) {
+  if (!p) return false;
+  if (p["急件"] === true || String(p["急件"] || "").toUpperCase() === "TRUE") return true;
+  return /\[急件\]/.test(String(p["客戶討論備註"] || ""));
+}
+
+function stripProjectUrgentTag(notes) {
+  return String(notes || "").replace(/\s*\[急件\]/g, "").trim();
+}
+
+function mergeProjectUrgentTag(notes, urgent) {
+  const clean = stripProjectUrgentTag(notes);
+  if (!urgent) return clean;
+  return clean ? `${clean} [急件]` : "[急件]";
+}
+
 function getItemUrgency(it, p, closedSet) {
   if (!it || it["是否完成"]) return { urgent: false, diffDays: null, label: "" };
   if (p) {
@@ -559,13 +584,14 @@ async function loadAllData() {
     接案日期: normalizeYmd(p["接案日期"]) || p["接案日期"] || "",
     預計死線: normalizeYmd(p["預計死線"]) || p["預計死線"] || "",
     結案日期: normalizeYmd(p["結案日期"]) || p["結案日期"] || "",
+    急件: isProjectUrgent(p),
   }));
   state.items = (Array.isArray(d.items) ? d.items : []).map((it) => ({
     ...it,
     細項交期: getItemDeadline(it),
     校稿次數: getItemRev(it),
   }));
-  state.statuses = Array.isArray(d.statuses) ? d.statuses : [];
+  state.statuses = Array.isArray(d.statuses) && d.statuses.length ? d.statuses : [...FALLBACK_STATUSES];
   state.lastSyncedAt =
     (res.meta && res.meta.generatedAt && res.meta.generatedAt.slice(11, 16)) ||
     new Date().toTimeString().slice(0, 5);
@@ -692,11 +718,16 @@ function populateSelects() {
     contacts.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   $("invClientFilter").value = curInvC;
 
+  if (!state.statuses.length) state.statuses = [...FALLBACK_STATUSES];
   const stOpts = state.statuses
     .map((s) => `<option value="${esc(s["進度名稱"])}">${esc(s["進度名稱"])}</option>`)
     .join("");
+  const prevDSt = $("dStatus").value;
   $("dStatus").innerHTML = stOpts;
+  if (prevDSt) $("dStatus").value = prevDSt;
+  const prevNpSt = $("npStatus").value;
   $("npStatus").innerHTML = stOpts;
+  $("npStatus").value = prevNpSt || (state.statuses.some((s) => s["進度名稱"] === "進行中") ? "進行中" : state.statuses[0]["進度名稱"]);
   $("clientNamesList").innerHTML = contacts.map((c) => `<option value="${esc(c)}"></option>`).join("");
 }
 
@@ -705,6 +736,7 @@ function syncFilterStripUI() {
     btn.classList.toggle("active", btn.dataset.quickStatus === state.filterStatus);
   });
   $("toggleUnpaidOnly").classList.toggle("active", state.filterUnpaidOnly);
+  if ($("toggleUrgentOnly")) $("toggleUrgentOnly").classList.toggle("active", state.filterUrgentOnly);
   $("toggleTodoFile").classList.toggle("active", state.filterTodoFile);
   $("toggleTodoPrint").classList.toggle("active", state.filterTodoPrint);
   $("sortSelect").value = state.sortBy;
@@ -715,6 +747,7 @@ function syncFilterStripUI() {
     state.filterStatus ||
     state.filterPay ||
     state.filterUnpaidOnly ||
+    state.filterUrgentOnly ||
     state.filterTodoFile ||
     state.filterTodoPrint ||
     state.filterClient ||
@@ -726,6 +759,7 @@ function syncFilterStripUI() {
     state.filterStatus,
     state.filterPay,
     state.filterUnpaidOnly,
+    state.filterUrgentOnly,
     state.filterTodoFile,
     state.filterTodoPrint,
     state.filterClient,
@@ -755,6 +789,7 @@ function getFilteredAndSortedProjects() {
     if (state.filterStatus && p["案件進度"] !== state.filterStatus) return false;
     if (state.filterPay && pay.status !== state.filterPay) return false;
     if (state.filterUnpaidOnly && pay.balance <= 0) return false;
+    if (state.filterUrgentOnly && !isProjectUrgent(p)) return false;
 
     if (state.filterTodoFile) {
       const hasTodoFile =
@@ -1000,8 +1035,9 @@ function renderProjectRows(list) {
         .sort()[0] || "";
       const displayDate = p["預計死線"] || nextItemDl || p["結案日期"] || "";
 
+      const isUrgent = isProjectUrgent(p);
       return `
-        <div class="proj-row-block ${expanded ? "expanded" : ""} ${pay.isSettled ? "settled" : ""}">
+        <div class="proj-row-block ${expanded ? "expanded" : ""} ${pay.isSettled ? "settled" : ""} ${isUrgent ? "is-urgent" : ""}">
           <div class="proj-row-main">
             <button class="exp-btn ${pItems.length ? "" : "disabled"}" type="button" data-toggle-exp="${esc(pid)}" title="展開細項">
               ${svgIcon("chevron-right")}
@@ -1010,13 +1046,17 @@ function renderProjectRows(list) {
             <div class="proj-name-cell" data-open-drawer="${esc(pid)}">
               <div class="proj-name-line">
                 <span class="proj-name-text">${highlightText(p["案件名稱"], kw)}</span>
+                <button class="urgent-toggle-btn ${isUrgent ? "active" : ""}" type="button" data-toggle-urgent="${esc(pid)}" title="${isUrgent ? "點擊取消急件" : "點擊標記為急件"}">
+                  <span class="dot-6" style="background:currentColor;"></span>
+                  <span>急件</span>
+                </button>
                 ${overAmt > 0 ? `<span class="over-alert num">超支 +$${Math.round(overAmt).toLocaleString("en-US")}</span>` : ""}
               </div>
               <div class="proj-meta-sub">
                 <span class="num">${esc(pid)}</span>
                 ${pItems.length ? `<span class="num">${doneCnt}/${pItems.length} 細項</span>` : `<span>單件</span>`}
                 ${nextItemDl ? `<span class="num" style="color:var(--st-progress);">細項交期 ${esc(nextItemDl.slice(5))}</span>` : ""}
-                ${p["客戶討論備註"] && kw ? `<span>${highlightText(p["客戶討論備註"], kw)}</span>` : ""}
+                ${stripProjectUrgentTag(p["客戶討論備註"]) && kw ? `<span>${highlightText(stripProjectUrgentTag(p["客戶討論備註"]), kw)}</span>` : ""}
               </div>
             </div>
 
@@ -1131,16 +1171,19 @@ function hexToRgba(hex, alpha) {
 function getDeadlineUrgency(p, closedSet) {
   const pay = computePayInfo(p);
   const isClosed = closedSet.has(p["案件進度"]) || pay.isSettled;
+  const manualUrgent = !isClosed && isProjectUrgent(p);
   const dl = normalizeYmd(p["預計死線"]);
-  if (isClosed || !dl) return { urgent: false, diffDays: null, label: "" };
+  if (isClosed) return { urgent: false, diffDays: null, label: "" };
+  if (!dl) return manualUrgent ? { urgent: true, diffDays: null, label: "急件" } : { urgent: false, diffDays: null, label: "" };
   const m = dl.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return { urgent: false, diffDays: null, label: "" };
+  if (!m) return manualUrgent ? { urgent: true, diffDays: null, label: "急件" } : { urgent: false, diffDays: null, label: "" };
   const dlDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const now = new Date();
   const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const diffDays = Math.round((dlDate - todayMid) / 86400000);
   if (diffDays < 0) return { urgent: true, diffDays, label: `逾期 ${Math.abs(diffDays)} 天` };
   if (diffDays <= 3) return { urgent: true, diffDays, label: diffDays === 0 ? "今日交期" : `剩 ${diffDays} 天` };
+  if (manualUrgent) return { urgent: true, diffDays, label: "急件" };
   return { urgent: false, diffDays, label: "" };
 }
 
@@ -1902,10 +1945,14 @@ function renderDrawerContent(pid) {
   $("drawerProjectTitle").textContent = p["案件名稱"];
   $("drawerPayBadge").className = `pay-tag ${pay.cls} num`;
   $("drawerPayBadge").innerHTML = `<span class="dot-6" style="background:${pay.dot};"></span><span>${esc(pay.label)}</span>`;
+  if ($("drawerUrgentBtn")) {
+    $("drawerUrgentBtn").classList.toggle("active", isProjectUrgent(p));
+  }
 
   $("dName").value = p["案件名稱"] || "";
   $("dContact").value = p["窗口名稱"] || "";
   $("dCompany").value = p["公司抬頭"] || "";
+  if (!state.statuses.length) populateSelects();
   $("dStatus").value = p["案件進度"] || "";
   $("dEstSum").value = p["細項估價加總"] !== "" ? p["細項估價加總"] : "";
   $("dQuote").value = p["實際對外報價"] !== "" ? p["實際對外報價"] : "";
@@ -1915,7 +1962,7 @@ function renderDrawerContent(pid) {
   $("dDeadline").value = p["預計死線"] || "";
   $("dCloseDate").value = p["結案日期"] || "";
   $("dDriveUrl").value = p["專案雲端資料夾連結"] || "";
-  $("dNotes").value = p["客戶討論備註"] || "";
+  $("dNotes").value = stripProjectUrgentTag(p["客戶討論備註"]);
   $("dInvoiceLog").value = p["請款單紀錄"] || "";
   updateDriveOpenLink();
 
@@ -3852,9 +3899,46 @@ async function handleToggleItemDone(itemId, checked) {
   }
 }
 
+async function handleToggleProjectUrgent(pid) {
+  const idx = state.projects.findIndex((x) => x["Project_ID"] === pid);
+  if (idx === -1) return;
+  const p = state.projects[idx];
+  const prevUrg = isProjectUrgent(p);
+  const nextUrg = !prevUrg;
+  const prevNotes = p["客戶討論備註"] || "";
+  const nextNotes = mergeProjectUrgentTag(prevNotes, nextUrg);
+
+  p["急件"] = nextUrg;
+  p["客戶討論備註"] = nextNotes;
+  renderProjectsView();
+  if (state.activeProjectId === pid) renderDrawerContent(pid);
+
+  try {
+    const res = await apiPost("updateProject", {
+      Project_ID: pid,
+      急件: nextUrg,
+      客戶討論備註: nextNotes,
+    });
+    if (res.data) {
+      state.projects[idx] = { ...res.data, 急件: isProjectUrgent(res.data) || nextUrg };
+    }
+    renderAll();
+    if (state.activeProjectId === pid) renderDrawerContent(pid);
+    showToast(nextUrg ? "已標記為急件" : "已取消急件標記", "success", 1800);
+  } catch (err) {
+    p["急件"] = prevUrg;
+    p["客戶討論備註"] = prevNotes;
+    renderProjectsView();
+    if (state.activeProjectId === pid) renderDrawerContent(pid);
+    showToast(err.message, "error");
+  }
+}
+
 async function handleCreateProject(e) {
   e.preventDefault();
   $("npSubmitBtn").disabled = true;
+  const npUrg = !!($("npUrgent") && $("npUrgent").checked);
+  const npNotes = mergeProjectUrgentTag($("npNotes").value.trim(), npUrg);
   try {
     const res = await apiPost("createProject", {
       案件名稱: $("npName").value.trim(),
@@ -3865,9 +3949,12 @@ async function handleCreateProject(e) {
       接案日期: $("npStartDate").value,
       預計死線: $("npDeadline").value,
       專案雲端資料夾連結: $("npDriveUrl").value.trim(),
-      客戶討論備註: $("npNotes").value.trim(),
+      客戶討論備註: npNotes,
+      急件: npUrg,
     });
-    state.projects.push(res.data);
+    if (res.data) {
+      state.projects.push({ ...res.data, 急件: isProjectUrgent(res.data) || npUrg });
+    }
     closeModal("projectModal");
     $("createProjectForm").reset();
     renderAll();
@@ -3882,6 +3969,9 @@ async function handleCreateProject(e) {
 
 async function handleSaveProjectDrawer() {
   if (!state.activeProjectId) return;
+  const curProj = state.projects.find((p) => p["Project_ID"] === state.activeProjectId);
+  const curUrg = isProjectUrgent(curProj);
+  const mergedNotes = mergeProjectUrgentTag($("dNotes").value, curUrg);
   $("saveProjectBtn").disabled = true;
   try {
     const res = await apiPost("updateProject", {
@@ -3898,11 +3988,14 @@ async function handleSaveProjectDrawer() {
       預計死線: $("dDeadline").value,
       結案日期: $("dCloseDate").value,
       專案雲端資料夾連結: $("dDriveUrl").value.trim(),
-      客戶討論備註: $("dNotes").value,
+      客戶討論備註: mergedNotes,
       請款單紀錄: $("dInvoiceLog").value,
+      急件: curUrg,
     });
     const idx = state.projects.findIndex((p) => p["Project_ID"] === state.activeProjectId);
-    if (idx !== -1 && res.data) state.projects[idx] = res.data;
+    if (idx !== -1 && res.data) {
+      state.projects[idx] = { ...res.data, 急件: isProjectUrgent(res.data) || curUrg };
+    }
     renderAll();
     renderDrawerContent(state.activeProjectId);
     showToast("已儲存修改", "success");
@@ -4256,6 +4349,7 @@ function resetAllFilters() {
   state.filterStatus = "";
   state.filterPay = "";
   state.filterUnpaidOnly = false;
+  state.filterUrgentOnly = false;
   state.filterTodoFile = false;
   state.filterTodoPrint = false;
   state.filterClient = "";
@@ -4326,6 +4420,18 @@ function bindEvents() {
     syncFilterStripUI();
     renderProjectsView();
   });
+  if ($("toggleUrgentOnly")) {
+    $("toggleUrgentOnly").addEventListener("click", () => {
+      state.filterUrgentOnly = !state.filterUrgentOnly;
+      syncFilterStripUI();
+      renderProjectsView();
+    });
+  }
+  if ($("drawerUrgentBtn")) {
+    $("drawerUrgentBtn").addEventListener("click", () => {
+      if (state.activeProjectId) handleToggleProjectUrgent(state.activeProjectId);
+    });
+  }
   $("toggleTodoFile").addEventListener("click", () => {
     state.filterTodoFile = !state.filterTodoFile;
     syncFilterStripUI();
@@ -4376,6 +4482,7 @@ function bindEvents() {
 
   const openNewProj = () => {
     $("createProjectForm").reset();
+    if (!$("npStatus").options.length) populateSelects();
     $("npStartDate").value = todayYMD();
     openModal("projectModal");
   };
@@ -5003,6 +5110,13 @@ function bindEvents() {
     }
     const ds = e.target.closest("[data-delete-status]");
     if (ds) return handleDeleteStatus(ds.dataset.deleteStatus);
+
+    const urgBtn = e.target.closest("[data-toggle-urgent]");
+    if (urgBtn) {
+      e.stopPropagation();
+      handleToggleProjectUrgent(urgBtn.dataset.toggleUrgent);
+      return;
+    }
 
     const od = e.target.closest("[data-open-drawer]");
     if (od) {

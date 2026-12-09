@@ -754,6 +754,43 @@ button:hover > .ico,
 .proj-row-block.settled:hover {
   opacity: 0.96;
 }
+.proj-row-block.is-urgent {
+  border-left: 3px solid var(--st-alert);
+}
+.proj-row-block.is-urgent > .proj-row-main {
+  background: rgba(168, 76, 76, 0.05);
+}
+[data-theme="dark"] .proj-row-block.is-urgent > .proj-row-main {
+  background: rgba(192, 96, 96, 0.09);
+}
+.urgent-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.urgent-toggle-btn:hover {
+  border-color: var(--st-alert);
+  color: var(--st-alert);
+}
+.urgent-toggle-btn.active {
+  border-color: var(--st-alert);
+  background: rgba(168, 76, 76, 0.12);
+  color: var(--st-alert);
+  font-weight: 500;
+}
+[data-theme="dark"] .urgent-toggle-btn.active {
+  background: rgba(192, 96, 96, 0.22);
+  color: #f2efe9;
+}
 
 .proj-row-main {
   display: grid;
