@@ -890,13 +890,73 @@ button:hover > .ico,
   top: calc(100% + 5px);
   left: 0;
   z-index: 260;
-  min-width: 136px;
+  min-width: 142px;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   padding: 4px;
   box-shadow: 0 6px 20px rgba(9, 9, 11, 0.08);
   animation: popReveal 0.14s var(--ease);
+}
+.status-popover-fixed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 860;
+  min-width: 148px;
+}
+.item-deadline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius);
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.item-deadline-btn:hover {
+  border-color: var(--ink-primary);
+  color: var(--ink-primary);
+}
+.item-deadline-btn.has-date {
+  border-style: solid;
+  color: var(--ink-primary);
+}
+.item-deadline-btn.urgent {
+  border-color: var(--st-alert);
+  color: var(--st-alert);
+}
+.item-deadline-btn.done {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+.tl-item-dot {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 1.5px solid var(--bg-surface);
+  background: var(--st-progress);
+  z-index: 4;
+  cursor: pointer;
+  padding: 0;
+}
+.tl-item-dot.done {
+  background: var(--st-done);
+  opacity: 0.7;
+}
+.tl-item-dot.urgent {
+  background: var(--st-alert);
+  box-shadow: 0 0 0 2px rgba(168, 76, 76, 0.25);
+}
+.cal-chip.is-item {
+  border-style: dashed;
 }
 [data-theme="dark"] .status-popover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);

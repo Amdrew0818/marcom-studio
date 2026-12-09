@@ -131,6 +131,7 @@ const state = {
   calSelectedYmd: "",
   calExpandedDays: new Set(),
   tlScale: "week", // week | month | year
+  showHistoryOnSchedule: true,
   searchQuery: "",
   filterStatus: "",
   filterPay: "",
@@ -363,6 +364,43 @@ function normalizeYmd(v) {
   return "";
 }
 
+function getItemDeadline(it) {
+  if (!it) return "";
+  const direct = normalizeYmd(it["細項交期"]);
+  if (direct) return direct;
+  const m = String(it["規格與備註"] || "").match(/\[交期[:：]\s*(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})\]/);
+  return m ? normalizeYmd(m[1]) : "";
+}
+
+function stripItemDeadlineTag(notes) {
+  return String(notes || "").replace(/\s*\[交期[:：]\s*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\]/g, "").trim();
+}
+
+function mergeItemDeadlineToNotes(notes, ymd) {
+  const clean = stripItemDeadlineTag(notes);
+  if (!ymd) return clean;
+  return clean ? `${clean} [交期:${ymd}]` : `[交期:${ymd}]`;
+}
+
+function getItemUrgency(it, p, closedSet) {
+  if (!it || it["是否完成"]) return { urgent: false, diffDays: null, label: "" };
+  if (p) {
+    const pay = computePayInfo(p);
+    if (closedSet.has(p["案件進度"]) || pay.isSettled) return { urgent: false, diffDays: null, label: "" };
+  }
+  const dl = getItemDeadline(it);
+  if (!dl) return { urgent: false, diffDays: null, label: "" };
+  const m = dl.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return { urgent: false, diffDays: null, label: "" };
+  const dlDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const now = new Date();
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((dlDate - todayMid) / 86400000);
+  if (diffDays < 0) return { urgent: true, diffDays, label: `逾期 ${Math.abs(diffDays)} 天` };
+  if (diffDays <= 3) return { urgent: true, diffDays, label: diffDays === 0 ? "今日交期" : `剩 ${diffDays} 天` };
+  return { urgent: false, diffDays, label: "" };
+}
+
 function addDaysYMD(ymd, days) {
   const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
   const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
@@ -506,7 +544,10 @@ async function loadAllData() {
     預計死線: normalizeYmd(p["預計死線"]) || p["預計死線"] || "",
     結案日期: normalizeYmd(p["結案日期"]) || p["結案日期"] || "",
   }));
-  state.items = Array.isArray(d.items) ? d.items : [];
+  state.items = (Array.isArray(d.items) ? d.items : []).map((it) => ({
+    ...it,
+    細項交期: getItemDeadline(it),
+  }));
   state.statuses = Array.isArray(d.statuses) ? d.statuses : [];
   state.lastSyncedAt =
     (res.meta && res.meta.generatedAt && res.meta.generatedAt.slice(11, 16)) ||
@@ -836,6 +877,9 @@ function renderGroupedItemsHtml(projectId, showActions = false, kw = "") {
     return a.localeCompare(b, "zh-Hant");
   });
 
+  const closedSet = new Set(state.statuses.filter((s) => s["自動補填結案日"]).map((s) => s["進度名稱"]));
+  const parentProj = state.projects.find((p) => p["Project_ID"] === projectId);
+
   return sortedKeys
     .map((zKey) => {
       const rows = groups.get(zKey);
@@ -851,12 +895,15 @@ function renderGroupedItemsHtml(projectId, showActions = false, kw = "") {
               : it["數量"] !== "" && it["單價"] !== ""
               ? num(it["數量"]) * num(it["單價"])
               : "";
+          const cleanNote = stripItemDeadlineTag(it["規格與備註"]);
+          const itemDl = getItemDeadline(it);
+          const itemUrg = getItemUrgency(it, parentProj, closedSet);
           return `
             <div class="item-line ${it["是否完成"] ? "done" : ""}">
               <input class="item-check" type="checkbox" data-toggle-item="${esc(it["Item_ID"])}" ${it["是否完成"] ? "checked" : ""} />
               <div class="item-body">
                 <span class="item-title">${highlightText(it["細項名稱"], kw)}</span>
-                ${it["規格與備註"] ? `<span class="item-note">${highlightText(it["規格與備註"], kw)}</span>` : ""}
+                ${cleanNote ? `<span class="item-note">${highlightText(cleanNote, kw)}</span>` : ""}
                 ${
                   it["完稿圖檔雲端連結"]
                     ? `<a href="${esc(it["完稿圖檔雲端連結"])}" target="_blank" rel="noopener" style="margin-left:8px;font-size:11.5px;">完稿</a>`
@@ -865,6 +912,10 @@ function renderGroupedItemsHtml(projectId, showActions = false, kw = "") {
               </div>
               <div class="item-right">
                 <span class="item-cost num">${cost !== "" ? fmtMoney(cost) : "—"}</span>
+                <button class="item-deadline-btn num ${itemDl ? "has-date" : ""} ${itemUrg.urgent ? "urgent" : ""} ${it["是否完成"] ? "done" : ""}" type="button" data-inline-item-date="${esc(it["Item_ID"])}" title="${itemUrg.label ? itemUrg.label : "點擊設定細項交期"}">
+                  ${svgIcon("calendar", "ico")}
+                  <span>${itemDl ? itemDl.slice(5) : "交期"}</span>
+                </button>
                 ${renderDeliveryButton(it, "file")}
                 ${renderDeliveryButton(it, "print")}
                 ${
@@ -918,24 +969,11 @@ function renderProjectRows(list) {
       const overAmt = quote > 0 && est > quote ? est - quote : 0;
 
       const isCalOn = p["日曆同步狀態"] === "已同步";
-      const displayDate = p["預計死線"] || p["結案日期"] || "";
-
-      const popHtml =
-        state.openStatusPopId === pid
-          ? `<div class="status-popover" onclick="event.stopPropagation()">
-               ${state.statuses
-                 .map((opt) => {
-                   const col = getStatusColor(opt["進度名稱"], opt["莫蘭迪色票"]);
-                   return `
-                     <button class="status-pop-opt" type="button" data-pick-status="${esc(opt["進度名稱"])}" data-pid="${esc(pid)}">
-                       <span class="dot-6" style="background:${esc(col)};"></span>
-                       <span>${esc(opt["進度名稱"])}</span>
-                     </button>
-                   `;
-                 })
-                 .join("")}
-             </div>`
-          : "";
+      const nextItemDl = pItems
+        .filter((it) => !it["是否完成"] && getItemDeadline(it))
+        .map((it) => getItemDeadline(it))
+        .sort()[0] || "";
+      const displayDate = p["預計死線"] || nextItemDl || p["結案日期"] || "";
 
       return `
         <div class="proj-row-block ${expanded ? "expanded" : ""} ${pay.isSettled ? "settled" : ""}">
@@ -952,6 +990,7 @@ function renderProjectRows(list) {
               <div class="proj-meta-sub">
                 <span class="num">${esc(pid)}</span>
                 ${pItems.length ? `<span class="num">${doneCnt}/${pItems.length} 細項</span>` : `<span>單件</span>`}
+                ${nextItemDl ? `<span class="num" style="color:var(--st-progress);">細項交期 ${esc(nextItemDl.slice(5))}</span>` : ""}
                 ${p["客戶討論備註"] && kw ? `<span>${highlightText(p["客戶討論備註"], kw)}</span>` : ""}
               </div>
             </div>
@@ -966,7 +1005,6 @@ function renderProjectRows(list) {
                 <span class="dot-6" style="background:${esc(st["色標"])};"></span>
                 <span>${esc(st["進度名稱"])}</span>
               </button>
-              ${popHtml}
             </div>
 
             <div class="inline-edit-cell num" data-inline-money="${esc(pid)}" data-field="實際對外報價" title="雙擊修改報價">
@@ -1090,6 +1128,46 @@ function renderEmptyViewHtml(msg = "無符合條件案件") {
   `;
 }
 
+function closeStatusPopoverFixed() {
+  state.openStatusPopId = null;
+  const pop = $("statusPopoverFixed");
+  if (pop) {
+    pop.style.display = "none";
+    pop.innerHTML = "";
+  }
+}
+
+function openStatusPopoverFixed(anchorEl, pid) {
+  const pop = $("statusPopoverFixed");
+  if (!pop || !anchorEl) return;
+  if (state.openStatusPopId === pid && pop.style.display === "block") {
+    closeStatusPopoverFixed();
+    return;
+  }
+  state.openStatusPopId = pid;
+  pop.innerHTML = state.statuses
+    .map((opt) => {
+      const col = getStatusColor(opt["進度名稱"], opt["莫蘭迪色票"]);
+      return `
+        <button class="status-pop-opt" type="button" data-pick-status="${esc(opt["進度名稱"])}" data-pid="${esc(pid)}">
+          <span class="dot-6" style="background:${esc(col)};"></span>
+          <span>${esc(opt["進度名稱"])}</span>
+        </button>
+      `;
+    })
+    .join("");
+  pop.style.display = "block";
+
+  const rect = anchorEl.getBoundingClientRect();
+  const popH = Math.min(280, pop.offsetHeight || state.statuses.length * 32 + 12);
+  const popW = Math.max(148, pop.offsetWidth || 148);
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const top = spaceBelow >= popH + 10 ? rect.bottom + 5 : Math.max(8, rect.top - popH - 5);
+  const left = Math.min(window.innerWidth - popW - 10, Math.max(8, rect.left));
+  pop.style.top = `${Math.round(top)}px`;
+  pop.style.left = `${Math.round(left)}px`;
+}
+
 function renderCalendarView(list) {
   const wrap = $("projectsCalendarWrap");
   if (!wrap) return;
@@ -1106,30 +1184,68 @@ function renderCalendarView(list) {
   if (!state.calSelectedYmd) state.calSelectedYmd = today;
   if (!state.calFocusYmd) state.calFocusYmd = today;
 
+  // 統一彙整「主案交期」＋「細項交期」＋（可選）無交期歷史案件的結案/接案日
   const byDate = new Map();
   const unscheduled = [];
   let periodCount = 0;
 
+  const pushEntry = (ymd, entry) => {
+    if (!byDate.has(ymd)) byDate.set(ymd, []);
+    byDate.get(ymd).push(entry);
+  };
+
   list.forEach((p) => {
+    const pid = p["Project_ID"];
     const dl = normalizeYmd(p["預計死線"]);
-    if (!dl) {
-      unscheduled.push(p);
-      return;
+    const pItems = getProjectItems(pid);
+    let hasAnyDatedItem = false;
+
+    if (dl) {
+      pushEntry(dl, { kind: "project", proj: p, item: null, ymd: dl, isArchive: false });
     }
-    if (!byDate.has(dl)) byDate.set(dl, []);
-    byDate.get(dl).push(p);
+
+    pItems.forEach((it) => {
+      const idl = getItemDeadline(it);
+      if (idl) {
+        hasAnyDatedItem = true;
+        pushEntry(idl, { kind: "item", proj: p, item: it, ymd: idl, isArchive: false });
+      }
+    });
+
+    if (!dl && !hasAnyDatedItem) {
+      const histDate = normalizeYmd(p["結案日期"]) || normalizeYmd(p["接案日期"]);
+      if (state.showHistoryOnSchedule && histDate) {
+        const histLabel = normalizeYmd(p["結案日期"]) ? "結案" : "接案";
+        pushEntry(histDate, { kind: "archive", proj: p, item: null, ymd: histDate, isArchive: true, archiveTag: histLabel });
+      } else {
+        unscheduled.push(p);
+      }
+    }
   });
 
   const isDark = state.theme === "dark";
-  const renderChip = (p) => {
+  const renderChip = (ent) => {
+    const p = ent.proj;
     const st = getStatusObj(p["案件進度"]);
     const col = st["色標"];
-    const urg = getDeadlineUrgency(p, closedSet);
+    const urg =
+      ent.kind === "item"
+        ? getItemUrgency(ent.item, p, closedSet)
+        : ent.isArchive
+          ? { urgent: false, diffDays: null, label: "" }
+          : getDeadlineUrgency(p, closedSet);
     const bg = hexToRgba(col, isDark ? 0.22 : 0.14);
     const border = hexToRgba(col, 0.42);
+    const label =
+      ent.kind === "item"
+        ? `${p["案件名稱"]} · ${ent.item["細項名稱"]}`
+        : ent.isArchive
+          ? `[${ent.archiveTag}] ${p["案件名稱"]}`
+          : p["案件名稱"];
+    const itemDoneCls = ent.kind === "item" && ent.item["是否完成"] ? "done" : "";
     return `
-      <button class="cal-chip ${urg.urgent ? "urgent" : ""}" type="button" data-open-drawer="${esc(p["Project_ID"])}" style="--chip-col:${esc(col)};--chip-bg:${bg};--chip-border:${border};" title="${esc(p["案件名稱"])}${urg.label ? " · " + urg.label : ""}">
-        <span class="cal-chip-name">${esc(p["案件名稱"])}</span>
+      <button class="cal-chip ${ent.kind === "item" ? "is-item" : ""} ${urg.urgent ? "urgent" : ""} ${itemDoneCls}" type="button" data-open-drawer="${esc(p["Project_ID"])}" style="--chip-col:${esc(col)};--chip-bg:${bg};--chip-border:${border};" title="${esc(label)}${urg.label ? " · " + urg.label : ""}">
+        <span class="cal-chip-name">${esc(label)}</span>
       </button>
     `;
   };
@@ -1154,30 +1270,37 @@ function renderCalendarView(list) {
     for (let i = 0; i < 7; i++) {
       const dt = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
       const ymd = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-      const dayProjs = byDate.get(ymd) || [];
-      periodCount += dayProjs.length;
+      const dayEntries = byDate.get(ymd) || [];
+      periodCount += dayEntries.length;
       const isToday = ymd === today;
       weekCols += `
         <div class="cal-week-col ${isToday ? "today" : ""}">
           <div class="cal-week-head">
             <span class="cal-week-dow">週${wNames[i]}</span>
             <span class="cal-day-num num">${dt.getMonth() + 1}/${dt.getDate()}</span>
-            ${dayProjs.length ? `<span class="cal-day-count num">${dayProjs.length}</span>` : ""}
+            ${dayEntries.length ? `<span class="cal-day-count num">${dayEntries.length}</span>` : ""}
           </div>
           <div class="cal-week-items">
             ${
-              dayProjs.length
-                ? dayProjs
-                    .map((p) => {
+              dayEntries.length
+                ? dayEntries
+                    .map((ent) => {
+                      const p = ent.proj;
                       const st = getStatusObj(p["案件進度"]);
                       const col = st["色標"];
-                      const urg = getDeadlineUrgency(p, closedSet);
+                      const urg =
+                        ent.kind === "item"
+                          ? getItemUrgency(ent.item, p, closedSet)
+                          : ent.isArchive
+                            ? { urgent: false, label: ent.archiveTag }
+                            : getDeadlineUrgency(p, closedSet);
                       const bg = hexToRgba(col, isDark ? 0.22 : 0.14);
                       const border = hexToRgba(col, 0.42);
+                      const titleTxt = ent.kind === "item" ? `${p["案件名稱"]} · ${ent.item["細項名稱"]}` : p["案件名稱"];
                       return `
                         <button class="cal-week-card ${urg.urgent ? "urgent" : ""}" type="button" data-open-drawer="${esc(p["Project_ID"])}" style="--chip-col:${esc(col)};--chip-bg:${bg};--chip-border:${border};">
-                          <div class="cal-week-card-title">${esc(p["案件名稱"])}</div>
-                          <div class="cal-week-card-meta num">${esc([p["窗口名稱"], st["進度名稱"], urg.label].filter(Boolean).join(" · "))}</div>
+                          <div class="cal-week-card-title">${esc(titleTxt)}</div>
+                          <div class="cal-week-card-meta num">${esc([p["窗口名稱"], ent.kind === "item" ? "細項交期" : st["進度名稱"], urg.label].filter(Boolean).join(" · "))}</div>
                         </button>
                       `;
                     })
@@ -1196,13 +1319,15 @@ function renderCalendarView(list) {
     let monthsHtml = "";
     for (let mo = 0; mo < 12; mo++) {
       const mPrefix = `${y}-${String(mo + 1).padStart(2, "0")}`;
-      const mProjs = [];
+      const mEntries = [];
       byDate.forEach((arr, ymd) => {
-        if (ymd.startsWith(mPrefix)) mProjs.push(...arr);
+        if (ymd.startsWith(mPrefix)) mEntries.push(...arr);
       });
-      mProjs.sort((a, b) => normalizeYmd(a["預計死線"]).localeCompare(normalizeYmd(b["預計死線"])));
-      periodCount += mProjs.length;
-      const urgentCnt = mProjs.filter((p) => getDeadlineUrgency(p, closedSet).urgent).length;
+      mEntries.sort((a, b) => a.ymd.localeCompare(b.ymd));
+      periodCount += mEntries.length;
+      const urgentCnt = mEntries.filter((ent) =>
+        ent.kind === "item" ? getItemUrgency(ent.item, ent.proj, closedSet).urgent : !ent.isArchive && getDeadlineUrgency(ent.proj, closedSet).urgent
+      ).length;
       const isCurMonth = y === new Date().getFullYear() && mo === new Date().getMonth();
       monthsHtml += `
         <div class="cal-year-card ${isCurMonth ? "today" : ""}">
@@ -1212,17 +1337,17 @@ function renderCalendarView(list) {
             </button>
             <div style="display:flex;align-items:center;gap:6px;">
               ${urgentCnt ? `<span class="pay-tag num" style="border-color:var(--st-alert);color:var(--st-alert);font-size:10.5px;">急 ${urgentCnt}</span>` : ""}
-              <span class="num" style="font-size:11.5px;color:var(--ink-secondary);">${mProjs.length} 件</span>
+              <span class="num" style="font-size:11.5px;color:var(--ink-secondary);">${mEntries.length} 項</span>
             </div>
           </div>
           <div class="cal-year-list">
             ${
-              mProjs.length
-                ? mProjs.slice(0, 4).map(renderChip).join("") +
-                  (mProjs.length > 4
-                    ? `<button class="cal-more-btn num" type="button" data-cal-pick-month="${mo}">+${mProjs.length - 4} 件，進入該月</button>`
+              mEntries.length
+                ? mEntries.slice(0, 4).map(renderChip).join("") +
+                  (mEntries.length > 4
+                    ? `<button class="cal-more-btn num" type="button" data-cal-pick-month="${mo}">+${mEntries.length - 4} 項，進入該月</button>`
                     : "")
-                : `<div class="cal-week-empty">本月無交期案件</div>`
+                : `<div class="cal-week-empty">本月無排程</div>`
             }
           </div>
         </div>
@@ -1251,18 +1376,18 @@ function renderCalendarView(list) {
       const isOther = cm !== m;
       const isToday = ymd === today;
       const isSel = ymd === state.calSelectedYmd;
-      const dayProjs = byDate.get(ymd) || [];
+      const dayEntries = byDate.get(ymd) || [];
       const expanded = state.calExpandedDays.has(ymd);
-      const visibleProjs = expanded ? dayProjs : dayProjs.slice(0, 3);
-      const hiddenCount = dayProjs.length - visibleProjs.length;
+      const visibleEntries = expanded ? dayEntries : dayEntries.slice(0, 3);
+      const hiddenCount = dayEntries.length - visibleEntries.length;
 
-      const chipsHtml = visibleProjs.map(renderChip).join("");
-      const dotsHtml = dayProjs
+      const chipsHtml = visibleEntries.map(renderChip).join("");
+      const dotsHtml = dayEntries
         .slice(0, 6)
-        .map((p) => {
-          const st = getStatusObj(p["案件進度"]);
-          const urg = getDeadlineUrgency(p, closedSet);
-          return `<span class="dot-6" style="background:${urg.urgent ? "var(--st-alert)" : esc(st["色標"])};"></span>`;
+        .map((ent) => {
+          const st = getStatusObj(ent.proj["案件進度"]);
+          const urg = ent.kind === "item" ? getItemUrgency(ent.item, ent.proj, closedSet) : !ent.isArchive && getDeadlineUrgency(ent.proj, closedSet);
+          return `<span class="dot-6" style="background:${urg && urg.urgent ? "var(--st-alert)" : esc(st["色標"])};"></span>`;
         })
         .join("");
 
@@ -1270,32 +1395,39 @@ function renderCalendarView(list) {
         <div class="cal-cell ${isOther ? "other-month" : ""} ${isToday ? "today" : ""} ${isSel ? "selected-day" : ""}" data-cal-select-day="${ymd}">
           <div class="cal-day-head">
             <span class="cal-day-num num">${cd}</span>
-            ${dayProjs.length ? `<span class="cal-day-count num">${dayProjs.length} 件</span>` : ""}
+            ${dayEntries.length ? `<span class="cal-day-count num">${dayEntries.length}</span>` : ""}
           </div>
           ${chipsHtml}
           ${hiddenCount > 0 ? `<button class="cal-more-btn num" type="button" data-cal-more="${ymd}">+${hiddenCount} 更多</button>` : ""}
-          ${dayProjs.length ? `<div class="cal-dots-row">${dotsHtml}</div>` : ""}
+          ${dayEntries.length ? `<div class="cal-dots-row">${dotsHtml}</div>` : ""}
         </div>
       `;
     }
 
-    const selProjs = byDate.get(state.calSelectedYmd) || [];
+    const selEntries = byDate.get(state.calSelectedYmd) || [];
     const mobileAgendaHtml = `
       <div class="cal-mobile-agenda">
         <div style="font-size:12px;font-weight:500;color:var(--ink-secondary);margin-bottom:6px;" class="num">
-          ${esc(state.calSelectedYmd)}（${selProjs.length} 件）
+          ${esc(state.calSelectedYmd)}（${selEntries.length} 項）
         </div>
         ${
-          selProjs.length
-            ? selProjs
-                .map((p) => {
+          selEntries.length
+            ? selEntries
+                .map((ent) => {
+                  const p = ent.proj;
                   const st = getStatusObj(p["案件進度"]);
-                  const urg = getDeadlineUrgency(p, closedSet);
+                  const urg =
+                    ent.kind === "item"
+                      ? getItemUrgency(ent.item, p, closedSet)
+                      : ent.isArchive
+                        ? { urgent: false, label: ent.archiveTag }
+                        : getDeadlineUrgency(p, closedSet);
+                  const titleTxt = ent.kind === "item" ? `${p["案件名稱"]} · ${ent.item["細項名稱"]}` : p["案件名稱"];
                   return `
                     <div class="cal-agenda-card" data-open-drawer="${esc(p["Project_ID"])}" style="border-left-color:${urg.urgent ? "var(--st-alert)" : esc(st["色標"])};">
                       <div style="min-width:0;">
-                        <div style="font-weight:500;font-size:13px;">${esc(p["案件名稱"])}</div>
-                        <div style="font-size:11.5px;color:var(--ink-secondary);">${esc([p["窗口名稱"], p["公司抬頭"], st["進度名稱"]].filter(Boolean).join(" · "))}</div>
+                        <div style="font-weight:500;font-size:13px;">${esc(titleTxt)}</div>
+                        <div style="font-size:11.5px;color:var(--ink-secondary);">${esc([p["窗口名稱"], ent.kind === "item" ? "細項交期" : st["進度名稱"], ent.isArchive ? `${ent.archiveTag}日` : ""].filter(Boolean).join(" · "))}</div>
                       </div>
                       ${urg.label ? `<span class="pay-tag num" style="border-color:var(--st-alert);color:var(--st-alert);">${esc(urg.label)}</span>` : `<span class="num" style="font-size:12px;">${fmtMoney(p["實際對外報價"], true)}</span>`}
                     </div>
@@ -1320,7 +1452,7 @@ function renderCalendarView(list) {
 
   const unschedHtml = unscheduled.length
     ? `<div class="cal-unscheduled">
-         <div style="font-size:12px;font-weight:500;color:var(--ink-secondary);">尚未設定交期案件（${unscheduled.length} 件）</div>
+         <div style="font-size:12px;font-weight:500;color:var(--ink-secondary);">尚未設定任何日期案件（${unscheduled.length} 件）</div>
          <div class="cal-unscheduled-list">
            ${unscheduled
              .map((p) => {
@@ -1332,6 +1464,8 @@ function renderCalendarView(list) {
        </div>`
     : "";
 
+  let totalDatedEntries = 0;
+  byDate.forEach((arr) => (totalDatedEntries += arr.length));
   const scaleLabel = scale === "week" ? "本週排期" : scale === "year" ? "全年排期" : "本月排期";
   wrap.innerHTML = `
     <div class="cal-toolbar">
@@ -1345,8 +1479,9 @@ function renderCalendarView(list) {
         <span class="cal-month-title num">${navTitle}</span>
         <button class="btn btn-sm" type="button" data-cal-nav="1">${nextLbl}</button>
         <button class="btn btn-ghost btn-sm" type="button" data-cal-nav="today">回到今日</button>
+        <button class="pill-btn ${state.showHistoryOnSchedule ? "active" : ""}" type="button" data-toggle-history-sched="1">含歷史歸檔</button>
       </div>
-      <span class="num" style="font-size:12px;color:var(--ink-secondary);">${scaleLabel} ${periodCount} 件（總同步 ${list.length - unscheduled.length} 件）</span>
+      <span class="num" style="font-size:12px;color:var(--ink-secondary);">${scaleLabel} ${periodCount} 項（已同步 ${totalDatedEntries} 項）</span>
     </div>
     ${bodyHtml}
     ${unschedHtml}
@@ -1362,8 +1497,18 @@ function renderTimelineView(list) {
   }
 
   const closedSet = new Set(state.statuses.filter((s) => s["自動補填結案日"]).map((s) => s["進度名稱"]));
-  const scheduled = list.filter((p) => !!normalizeYmd(p["預計死線"]));
-  const unscheduled = list.filter((p) => !normalizeYmd(p["預計死線"]));
+  const resolveRange = (p) => {
+    const dl = normalizeYmd(p["預計死線"]);
+    const start = normalizeYmd(p["接案日期"]);
+    const close = normalizeYmd(p["結案日期"]);
+    const itemDates = getProjectItems(p["Project_ID"]).map(getItemDeadline).filter(Boolean).sort();
+    const end = dl || itemDates[itemDates.length - 1] || (state.showHistoryOnSchedule ? close || start : "");
+    return { start, end, isArchive: !dl && !itemDates.length && !!end };
+  };
+
+  const withRange = list.map((p) => ({ p, r: resolveRange(p) }));
+  const scheduled = withRange.filter((x) => !!x.r.end);
+  const unscheduled = withRange.filter((x) => !x.r.end).map((x) => x.p);
 
   const parseYmd = (s) => {
     const norm = normalizeYmd(s);
@@ -1383,12 +1528,17 @@ function renderTimelineView(list) {
       ? new Date(now.getFullYear(), 11, 31)
       : new Date(todayMid.getTime() + (state.tlScale === "week" ? 21 : 50) * 86400000);
 
-  scheduled.forEach((p) => {
-    const dEnd = parseYmd(p["預計死線"]);
-    const dStart = parseYmd(p["接案日期"]);
+  scheduled.forEach(({ p, r }) => {
+    const dEnd = parseYmd(r.end);
+    const dStart = parseYmd(r.start);
     if (dEnd && dEnd < minDate) minDate = new Date(dEnd.getTime() - 4 * 86400000);
     if (dEnd && dEnd > maxDate) maxDate = new Date(dEnd.getTime() + 6 * 86400000);
     if (dStart && dEnd && dStart <= dEnd && dStart < minDate) minDate = new Date(dStart.getTime() - 3 * 86400000);
+    getProjectItems(p["Project_ID"]).forEach((it) => {
+      const dIt = parseYmd(getItemDeadline(it));
+      if (dIt && dIt < minDate) minDate = new Date(dIt.getTime() - 3 * 86400000);
+      if (dIt && dIt > maxDate) maxDate = new Date(dIt.getTime() + 3 * 86400000);
+    });
   });
 
   const totalDays = Math.max(state.tlScale === "year" ? 365 : 21, Math.round((maxDate - minDate) / 86400000) + 1);
@@ -1416,12 +1566,12 @@ function renderTimelineView(list) {
 
   const ganttRowsHtml = scheduled.length
     ? scheduled
-        .map((p) => {
+        .map(({ p, r }) => {
           const st = getStatusObj(p["案件進度"]);
           const col = st["色標"];
-          const urg = getDeadlineUrgency(p, closedSet);
-          const dlNorm = normalizeYmd(p["預計死線"]);
-          const startNorm = normalizeYmd(p["接案日期"]);
+          const urg = r.isArchive ? { urgent: false, label: "" } : getDeadlineUrgency(p, closedSet);
+          const dlNorm = r.end;
+          const startNorm = r.start;
           const dEnd = parseYmd(dlNorm);
           const dStart = parseYmd(startNorm);
           const hasValidRange = dStart && dEnd && dStart <= dEnd;
@@ -1433,6 +1583,18 @@ function renderTimelineView(list) {
           const border = hexToRgba(col, 0.42);
           const rangeTip = hasValidRange ? `${startNorm} ~ ${dlNorm}` : `交期 ${dlNorm}${dStart && dStart > dEnd ? "（單點交期）" : ""}`;
 
+          const itemDotsHtml = getProjectItems(p["Project_ID"])
+            .filter((it) => !!getItemDeadline(it))
+            .map((it) => {
+              const idl = getItemDeadline(it);
+              const dIt = parseYmd(idl);
+              if (!dIt) return "";
+              const dotLeft = Math.max(4, Math.round(((dIt - minDate) / 86400000) * pxPerDay));
+              const iUrg = getItemUrgency(it, p, closedSet);
+              return `<button class="tl-item-dot ${it["是否完成"] ? "done" : ""} ${iUrg.urgent ? "urgent" : ""}" type="button" data-open-drawer="${esc(p["Project_ID"])}" style="left:${dotLeft}px;" title="細項：${esc(it["細項名稱"])}（${idl}）${iUrg.label ? " · " + iUrg.label : ""}"></button>`;
+            })
+            .join("");
+
           return `
             <div class="tl-row">
               <div class="tl-sticky-col">
@@ -1440,7 +1602,7 @@ function renderTimelineView(list) {
                   <span class="dot-6" style="background:${urg.urgent ? "var(--st-alert)" : esc(col)};"></span>
                   <span>${esc(p["案件名稱"])}</span>
                 </button>
-                <div class="tl-proj-sub num">${esc(dlNorm)}${urg.label ? ` · <span style="color:var(--st-alert);font-weight:500;">${esc(urg.label)}</span>` : ""}</div>
+                <div class="tl-proj-sub num">${esc(dlNorm)}${r.isArchive ? " · 歸檔" : ""}${urg.label ? ` · <span style="color:var(--st-alert);font-weight:500;">${esc(urg.label)}</span>` : ""}</div>
               </div>
               <div class="tl-track" style="width:${axisWidth}px;">
                 <div class="tl-today-line" style="left:${todayOffsetPx}px;"></div>
@@ -1448,28 +1610,30 @@ function renderTimelineView(list) {
                   <span style="overflow:hidden;text-overflow:ellipsis;">${esc(hasValidRange ? p["案件名稱"] : `交期 ${dlNorm.slice(5)}`)}</span>
                   ${urg.label ? `<span class="tl-bar-alert num">${esc(urg.label)}</span>` : ""}
                 </button>
+                ${itemDotsHtml}
               </div>
             </div>
           `;
         })
         .join("")
-    : `<div class="empty-state" style="padding:28px;">目前篩選結果中沒有已設定交期的案件</div>`;
+    : `<div class="empty-state" style="padding:28px;">目前篩選結果中沒有排期案件</div>`;
 
-  // 手機版垂直時間軸（急件／逾期置頂，依交期由近到遠）
+  // 手機版垂直時間軸（急件／逾期置頂，依日期由近到遠）
   const mobileSorted = [...scheduled].sort((a, b) => {
-    const ua = getDeadlineUrgency(a, closedSet);
-    const ub = getDeadlineUrgency(b, closedSet);
+    const ua = a.r.isArchive ? { urgent: false } : getDeadlineUrgency(a.p, closedSet);
+    const ub = b.r.isArchive ? { urgent: false } : getDeadlineUrgency(b.p, closedSet);
     if (ua.urgent !== ub.urgent) return ua.urgent ? -1 : 1;
-    return normalizeYmd(a["預計死線"]).localeCompare(normalizeYmd(b["預計死線"]));
+    return a.r.end.localeCompare(b.r.end);
   });
 
   const mobileCardsHtml = mobileSorted.length
     ? mobileSorted
-        .map((p) => {
+        .map(({ p, r }) => {
           const st = getStatusObj(p["案件進度"]);
-          const urg = getDeadlineUrgency(p, closedSet);
-          const dlNorm = normalizeYmd(p["預計死線"]);
-          const startNorm = normalizeYmd(p["接案日期"]);
+          const urg = r.isArchive ? { urgent: false, label: "" } : getDeadlineUrgency(p, closedSet);
+          const nextItem = getProjectItems(p["Project_ID"])
+            .filter((it) => !it["是否完成"] && getItemDeadline(it))
+            .sort((a, b) => getItemDeadline(a).localeCompare(getItemDeadline(b)))[0];
           return `
             <div class="tl-mobile-card ${urg.urgent ? "urgent" : ""}" data-open-drawer="${esc(p["Project_ID"])}" style="border-left-color:${urg.urgent ? "var(--st-alert)" : esc(st["色標"])};">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
@@ -1477,18 +1641,19 @@ function renderTimelineView(list) {
                 ${urg.label ? `<span class="pay-tag num" style="border-color:var(--st-alert);color:var(--st-alert);">${esc(urg.label)}</span>` : `<span class="status-tag"><span class="dot-6" style="background:${esc(st["色標"])};"></span>${esc(st["進度名稱"])}</span>`}
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11.5px;color:var(--ink-secondary);">
-                <span class="num">${esc(startNorm ? `${startNorm} → ${dlNorm}` : `交期 ${dlNorm}`)}</span>
+                <span class="num">${esc(r.start ? `${r.start} → ${r.end}` : `交期 ${r.end}`)}</span>
                 <span class="num">${fmtMoney(p["實際對外報價"], true)}</span>
               </div>
+              ${nextItem ? `<div style="margin-top:4px;font-size:11px;color:var(--st-progress);" class="num">細項交期：${esc(nextItem["細項名稱"])}（${esc(getItemDeadline(nextItem))}）</div>` : ""}
             </div>
           `;
         })
         .join("")
-    : `<div class="empty-state" style="padding:24px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);">目前無已設定交期案件</div>`;
+    : `<div class="empty-state" style="padding:24px;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);">目前無排期案件</div>`;
 
   const unschedHtml = unscheduled.length
     ? `<div class="cal-unscheduled">
-         <div style="font-size:12px;font-weight:500;color:var(--ink-secondary);">尚未設定交期案件（${unscheduled.length} 件）</div>
+         <div style="font-size:12px;font-weight:500;color:var(--ink-secondary);">尚未設定任何日期案件（${unscheduled.length} 件）</div>
          <div class="cal-unscheduled-list">
            ${unscheduled
              .map((p) => {
@@ -1509,6 +1674,7 @@ function renderTimelineView(list) {
           <button class="${state.tlScale === "year" ? "active" : ""}" type="button" data-tl-scale="year">年尺度</button>
         </div>
         <button class="btn btn-sm" type="button" id="tlJumpTodayBtn">定位今日</button>
+        <button class="pill-btn ${state.showHistoryOnSchedule ? "active" : ""}" type="button" data-toggle-history-sched="1">含歷史歸檔</button>
       </div>
       <span class="num" style="font-size:12px;color:var(--ink-secondary);">已排期 ${scheduled.length} 件 · 未排期 ${unscheduled.length} 件</span>
     </div>
@@ -3481,7 +3647,7 @@ async function handleLogin(e) {
 }
 
 async function handlePickStatus(pid, nextStatus) {
-  state.openStatusPopId = null;
+  closeStatusPopoverFixed();
   const idx = state.projects.findIndex((p) => p["Project_ID"] === pid);
   if (idx === -1) return;
   const prev = state.projects[idx]["案件進度"];
@@ -3545,6 +3711,39 @@ async function handleToggleDelivery(itemId, type) {
   }
 }
 
+async function handleInlineItemDateSave(itemId, ymd) {
+  const idx = state.items.findIndex((it) => it["Item_ID"] === itemId);
+  if (idx === -1) return;
+  const it = state.items[idx];
+  const prevDl = getItemDeadline(it);
+  const prevNotes = it["規格與備註"] || "";
+  const nextNotes = mergeItemDeadlineToNotes(prevNotes, ymd);
+
+  it["細項交期"] = ymd;
+  it["規格與備註"] = nextNotes;
+  renderProjectsView();
+  if (state.activeProjectId) renderDrawerContent(state.activeProjectId);
+
+  try {
+    const res = await apiPost("updateItem", {
+      Item_ID: itemId,
+      細項交期: ymd,
+      規格與備註: nextNotes,
+      recalcEstimate: false,
+    });
+    if (res.data) state.items[idx] = { ...res.data, 細項交期: getItemDeadline(res.data) || ymd };
+    renderAll();
+    if (state.activeProjectId) renderDrawerContent(state.activeProjectId);
+    showToast(ymd ? `細項交期設為 ${ymd}` : "已清除細項交期", "success", 1800);
+  } catch (err) {
+    it["細項交期"] = prevDl;
+    it["規格與備註"] = prevNotes;
+    renderProjectsView();
+    if (state.activeProjectId) renderDrawerContent(state.activeProjectId);
+    showToast(err.message, "error");
+  }
+}
+
 async function handleToggleItemDone(itemId, checked) {
   const it = state.items.find((x) => x["Item_ID"] === itemId);
   if (!it) return;
@@ -3554,6 +3753,14 @@ async function handleToggleItemDone(itemId, checked) {
   if (state.activeProjectId) renderDrawerContent(state.activeProjectId);
   try {
     await apiPost("toggleItemDone", { Item_ID: itemId, 是否完成: checked });
+    if (checked) {
+      const pItems = getProjectItems(it["Project_ID"]);
+      const proj = state.projects.find((p) => p["Project_ID"] === it["Project_ID"]);
+      const closedSet = new Set(state.statuses.filter((s) => s["自動補填結案日"]).map((s) => s["進度名稱"]));
+      if (pItems.length && pItems.every((x) => x["是否完成"]) && proj && !closedSet.has(proj["案件進度"])) {
+        showToast("此案細項已全數完成，可於進度欄切換為請款中或已結案", "success", 2800);
+      }
+    }
   } catch (err) {
     it["是否完成"] = prev;
     renderProjectsView();
@@ -3689,8 +3896,9 @@ function openItemModal(item = null) {
     $("imUnitPrice").value = item["單價"] !== "" ? item["單價"] : "";
     $("imCost").value = item["內部估計費用"] !== "" ? item["內部估計費用"] : "";
     $("imActualCost").value = item["實支成本"] !== "" && item["實支成本"] !== undefined ? item["實支成本"] : "";
+    $("imDeadline").value = getItemDeadline(item);
     $("imFileUrl").value = item["完稿圖檔雲端連結"] || "";
-    $("imNotes").value = item["規格與備註"] || "";
+    $("imNotes").value = stripItemDeadlineTag(item["規格與備註"]);
     $("imDone").checked = !!item["是否完成"];
     $("imDoneFile").checked = !!item["已給檔"];
     $("imDonePrint").checked = !!item["已印刷"];
@@ -3707,6 +3915,8 @@ async function handleSaveItem(e) {
   const itemId = $("imItemId").value.trim();
   const doneFile = $("imDoneFile").checked;
   const donePrint = $("imDonePrint").checked;
+  const itemDl = normalizeYmd($("imDeadline").value);
+  const mergedNotes = mergeItemDeadlineToNotes($("imNotes").value.trim(), itemDl);
   const payload = {
     Project_ID: state.activeProjectId,
     所屬分區: $("imZone").value.trim(),
@@ -3715,8 +3925,9 @@ async function handleSaveItem(e) {
     單價: $("imUnitPrice").value,
     內部估計費用: $("imCost").value,
     實支成本: $("imActualCost").value,
+    細項交期: itemDl,
     完稿圖檔雲端連結: $("imFileUrl").value.trim(),
-    規格與備註: $("imNotes").value.trim(),
+    規格與備註: mergedNotes,
     是否完成: $("imDone").checked,
     需給檔: doneFile,
     已給檔: doneFile,
@@ -3730,10 +3941,10 @@ async function handleSaveItem(e) {
       payload.Item_ID = itemId;
       res = await apiPost("updateItem", payload);
       const idx = state.items.findIndex((it) => it["Item_ID"] === itemId);
-      if (idx !== -1 && res.data) state.items[idx] = res.data;
+      if (idx !== -1 && res.data) state.items[idx] = { ...res.data, 細項交期: getItemDeadline(res.data) || itemDl };
     } else {
       res = await apiPost("createItem", payload);
-      if (res.data) state.items.push(res.data);
+      if (res.data) state.items.push({ ...res.data, 細項交期: getItemDeadline(res.data) || itemDl });
     }
     if (res.projectEstimateTotal !== null && res.projectEstimateTotal !== undefined) {
       const pi = state.projects.findIndex((p) => p["Project_ID"] === state.activeProjectId);
@@ -4519,9 +4730,8 @@ function bindEvents() {
       return;
     }
 
-    if (state.openStatusPopId && !e.target.closest(".status-wrap")) {
-      state.openStatusPopId = null;
-      renderProjectsView();
+    if (state.openStatusPopId && !e.target.closest(".status-wrap") && !e.target.closest("#statusPopoverFixed")) {
+      closeStatusPopoverFixed();
     }
 
     // 表頭點擊快速排序
@@ -4585,12 +4795,19 @@ function bindEvents() {
       return;
     }
 
+    const inItemDate = e.target.closest("[data-inline-item-date]");
+    if (inItemDate) {
+      e.stopPropagation();
+      const iid = inItemDate.dataset.inlineItemDate;
+      const it = state.items.find((x) => x["Item_ID"] === iid);
+      openMiniCal(inItemDate, it ? getItemDeadline(it) : "", (ymd) => handleInlineItemDateSave(iid, ymd));
+      return;
+    }
+
     const popBtn = e.target.closest("[data-open-status-pop]");
     if (popBtn) {
       e.stopPropagation();
-      const pid = popBtn.dataset.openStatusPop;
-      state.openStatusPopId = state.openStatusPopId === pid ? null : pid;
-      renderProjectsView();
+      openStatusPopoverFixed(popBtn, popBtn.dataset.openStatusPop);
       return;
     }
     const pickSt = e.target.closest("[data-pick-status]");
@@ -4693,6 +4910,12 @@ function bindEvents() {
       return;
     }
 
+    if (e.target.closest("[data-toggle-history-sched]")) {
+      state.showHistoryOnSchedule = !state.showHistoryOnSchedule;
+      renderProjectsView();
+      return;
+    }
+
     const calScaleBtn = e.target.closest("[data-cal-scale]");
     if (calScaleBtn) {
       state.calScale = calScaleBtn.dataset.calScale || "month";
@@ -4705,7 +4928,7 @@ function bindEvents() {
       state.calMonth = Number(calPickMonth.dataset.calPickMonth);
       state.calScale = "month";
       const ymPrefix = `${state.calYear}-${String(state.calMonth + 1).padStart(2, "0")}-`;
-      const monthDates = getFilteredProjects()
+      const monthDates = getFilteredAndSortedProjects()
         .map((p) => normalizeYmd(p["預計死線"]))
         .filter((d) => d && d.startsWith(ymPrefix))
         .sort();
@@ -4745,7 +4968,7 @@ function bindEvents() {
           state.calYear++;
         }
         const ymPrefix = `${state.calYear}-${String(state.calMonth + 1).padStart(2, "0")}-`;
-        const monthDates = getFilteredProjects()
+        const monthDates = getFilteredAndSortedProjects()
           .map((p) => normalizeYmd(p["預計死線"]))
           .filter((d) => d && d.startsWith(ymPrefix))
           .sort();
