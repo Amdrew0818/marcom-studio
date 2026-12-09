@@ -373,13 +373,29 @@ function getItemDeadline(it) {
 }
 
 function stripItemDeadlineTag(notes) {
-  return String(notes || "").replace(/\s*\[交期[:：]\s*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\]/g, "").trim();
+  return String(notes || "")
+    .replace(/\s*\[交期[:：]\s*\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\]/g, "")
+    .replace(/\s*\[校稿[:：]\s*\d+\]/g, "")
+    .trim();
 }
 
-function mergeItemDeadlineToNotes(notes, ymd) {
+function getItemRev(it) {
+  if (!it) return 0;
+  if (it["校稿次數"] !== undefined && it["校稿次數"] !== "" && !isNaN(Number(it["校稿次數"]))) {
+    return Math.max(0, Math.floor(Number(it["校稿次數"])));
+  }
+  const m = String(it["規格與備註"] || "").match(/\[校稿[:：]\s*(\d+)\]/);
+  return m ? Math.max(0, Number(m[1])) : 0;
+}
+
+function mergeItemDeadlineToNotes(notes, ymd, rev = 0) {
   const clean = stripItemDeadlineTag(notes);
-  if (!ymd) return clean;
-  return clean ? `${clean} [交期:${ymd}]` : `[交期:${ymd}]`;
+  const parts = [];
+  if (clean) parts.push(clean);
+  if (ymd) parts.push(`[交期:${ymd}]`);
+  const r = Math.max(0, Math.floor(Number(rev) || 0));
+  if (r > 0) parts.push(`[校稿:${r}]`);
+  return parts.join(" ");
 }
 
 function getItemUrgency(it, p, closedSet) {
@@ -547,6 +563,7 @@ async function loadAllData() {
   state.items = (Array.isArray(d.items) ? d.items : []).map((it) => ({
     ...it,
     細項交期: getItemDeadline(it),
+    校稿次數: getItemRev(it),
   }));
   state.statuses = Array.isArray(d.statuses) ? d.statuses : [];
   state.lastSyncedAt =
@@ -898,6 +915,7 @@ function renderGroupedItemsHtml(projectId, showActions = false, kw = "") {
           const cleanNote = stripItemDeadlineTag(it["規格與備註"]);
           const itemDl = getItemDeadline(it);
           const itemUrg = getItemUrgency(it, parentProj, closedSet);
+          const itemRev = getItemRev(it);
           return `
             <div class="item-line ${it["是否完成"] ? "done" : ""}">
               <input class="item-check" type="checkbox" data-toggle-item="${esc(it["Item_ID"])}" ${it["是否完成"] ? "checked" : ""} />
@@ -912,6 +930,13 @@ function renderGroupedItemsHtml(projectId, showActions = false, kw = "") {
               </div>
               <div class="item-right">
                 <span class="item-cost num">${cost !== "" ? fmtMoney(cost) : "—"}</span>
+                <div class="rev-stepper ${itemRev >= 3 ? "over" : ""}" title="目前第 ${itemRev} 校（點擊上下箭頭增減修改次數）">
+                  <span class="rev-label num">${itemRev} 校</span>
+                  <div class="rev-btns">
+                    <button class="rev-btn" type="button" data-rev-id="${esc(it["Item_ID"])}" data-rev-delta="1" title="增加 1 校">${svgIcon("chevron-up")}</button>
+                    <button class="rev-btn" type="button" data-rev-id="${esc(it["Item_ID"])}" data-rev-delta="-1" title="減少 1 校" ${itemRev <= 0 ? "disabled" : ""}>${svgIcon("chevron-down")}</button>
+                  </div>
+                </div>
                 <button class="item-deadline-btn num ${itemDl ? "has-date" : ""} ${itemUrg.urgent ? "urgent" : ""} ${it["是否完成"] ? "done" : ""}" type="button" data-inline-item-date="${esc(it["Item_ID"])}" title="${itemUrg.label ? itemUrg.label : "點擊設定細項交期"}">
                   ${svgIcon("calendar", "ico")}
                   <span>${itemDl ? itemDl.slice(5) : "交期"}</span>
@@ -3711,13 +3736,54 @@ async function handleToggleDelivery(itemId, type) {
   }
 }
 
+async function handleStepItemRev(itemId, delta) {
+  const idx = state.items.findIndex((it) => it["Item_ID"] === itemId);
+  if (idx === -1) return;
+  const it = state.items[idx];
+  const prevRev = getItemRev(it);
+  const nextRev = Math.max(0, prevRev + delta);
+  if (nextRev === prevRev) return;
+
+  const dl = getItemDeadline(it);
+  const prevNotes = it["規格與備註"] || "";
+  const nextNotes = mergeItemDeadlineToNotes(prevNotes, dl, nextRev);
+
+  it["校稿次數"] = nextRev;
+  it["規格與備註"] = nextNotes;
+  renderProjectsView();
+  if (state.activeProjectId) renderDrawerContent(state.activeProjectId);
+
+  try {
+    const res = await apiPost("updateItem", {
+      Item_ID: itemId,
+      校稿次數: nextRev,
+      規格與備註: nextNotes,
+      recalcEstimate: false,
+    });
+    if (res.data) {
+      state.items[idx] = {
+        ...res.data,
+        細項交期: getItemDeadline(res.data) || dl,
+        校稿次數: getItemRev(res.data) || nextRev,
+      };
+    }
+  } catch (err) {
+    it["校稿次數"] = prevRev;
+    it["規格與備註"] = prevNotes;
+    renderProjectsView();
+    if (state.activeProjectId) renderDrawerContent(state.activeProjectId);
+    showToast(err.message, "error");
+  }
+}
+
 async function handleInlineItemDateSave(itemId, ymd) {
   const idx = state.items.findIndex((it) => it["Item_ID"] === itemId);
   if (idx === -1) return;
   const it = state.items[idx];
   const prevDl = getItemDeadline(it);
+  const curRev = getItemRev(it);
   const prevNotes = it["規格與備註"] || "";
-  const nextNotes = mergeItemDeadlineToNotes(prevNotes, ymd);
+  const nextNotes = mergeItemDeadlineToNotes(prevNotes, ymd, curRev);
 
   it["細項交期"] = ymd;
   it["規格與備註"] = nextNotes;
@@ -3731,7 +3797,13 @@ async function handleInlineItemDateSave(itemId, ymd) {
       規格與備註: nextNotes,
       recalcEstimate: false,
     });
-    if (res.data) state.items[idx] = { ...res.data, 細項交期: getItemDeadline(res.data) || ymd };
+    if (res.data) {
+      state.items[idx] = {
+        ...res.data,
+        細項交期: getItemDeadline(res.data) || ymd,
+        校稿次數: getItemRev(res.data),
+      };
+    }
     renderAll();
     if (state.activeProjectId) renderDrawerContent(state.activeProjectId);
     showToast(ymd ? `細項交期設為 ${ymd}` : "已清除細項交期", "success", 1800);
@@ -3897,6 +3969,7 @@ function openItemModal(item = null) {
     $("imCost").value = item["內部估計費用"] !== "" ? item["內部估計費用"] : "";
     $("imActualCost").value = item["實支成本"] !== "" && item["實支成本"] !== undefined ? item["實支成本"] : "";
     $("imDeadline").value = getItemDeadline(item);
+    $("imRev").value = getItemRev(item);
     $("imFileUrl").value = item["完稿圖檔雲端連結"] || "";
     $("imNotes").value = stripItemDeadlineTag(item["規格與備註"]);
     $("imDone").checked = !!item["是否完成"];
@@ -3916,7 +3989,8 @@ async function handleSaveItem(e) {
   const doneFile = $("imDoneFile").checked;
   const donePrint = $("imDonePrint").checked;
   const itemDl = normalizeYmd($("imDeadline").value);
-  const mergedNotes = mergeItemDeadlineToNotes($("imNotes").value.trim(), itemDl);
+  const itemRev = Math.max(0, Math.floor(num($("imRev").value)));
+  const mergedNotes = mergeItemDeadlineToNotes($("imNotes").value.trim(), itemDl, itemRev);
   const payload = {
     Project_ID: state.activeProjectId,
     所屬分區: $("imZone").value.trim(),
@@ -3926,6 +4000,7 @@ async function handleSaveItem(e) {
     內部估計費用: $("imCost").value,
     實支成本: $("imActualCost").value,
     細項交期: itemDl,
+    校稿次數: itemRev,
     完稿圖檔雲端連結: $("imFileUrl").value.trim(),
     規格與備註: mergedNotes,
     是否完成: $("imDone").checked,
@@ -3941,10 +4016,22 @@ async function handleSaveItem(e) {
       payload.Item_ID = itemId;
       res = await apiPost("updateItem", payload);
       const idx = state.items.findIndex((it) => it["Item_ID"] === itemId);
-      if (idx !== -1 && res.data) state.items[idx] = { ...res.data, 細項交期: getItemDeadline(res.data) || itemDl };
+      if (idx !== -1 && res.data) {
+        state.items[idx] = {
+          ...res.data,
+          細項交期: getItemDeadline(res.data) || itemDl,
+          校稿次數: getItemRev(res.data) || itemRev,
+        };
+      }
     } else {
       res = await apiPost("createItem", payload);
-      if (res.data) state.items.push({ ...res.data, 細項交期: getItemDeadline(res.data) || itemDl });
+      if (res.data) {
+        state.items.push({
+          ...res.data,
+          細項交期: getItemDeadline(res.data) || itemDl,
+          校稿次數: getItemRev(res.data) || itemRev,
+        });
+      }
     }
     if (res.projectEstimateTotal !== null && res.projectEstimateTotal !== undefined) {
       const pi = state.projects.findIndex((p) => p["Project_ID"] === state.activeProjectId);
@@ -4792,6 +4879,13 @@ function bindEvents() {
       const pid = inDate.dataset.inlineDate;
       const p = state.projects.find((x) => x["Project_ID"] === pid);
       openMiniCal(inDate, p ? p["預計死線"] || p["結案日期"] || "" : "", (ymd) => handleInlineDateSave(pid, ymd));
+      return;
+    }
+
+    const revBtn = e.target.closest("[data-rev-id]");
+    if (revBtn) {
+      e.stopPropagation();
+      handleStepItemRev(revBtn.dataset.revId, Number(revBtn.dataset.revDelta || 0));
       return;
     }
 

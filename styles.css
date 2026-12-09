@@ -958,6 +958,58 @@ button:hover > .ico,
 .cal-chip.is-item {
   border-style: dashed;
 }
+.rev-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  overflow: hidden;
+  height: 22px;
+}
+.rev-stepper.over {
+  border-color: var(--st-pending);
+}
+.rev-label {
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+.rev-stepper.over .rev-label {
+  color: var(--st-pending-solid);
+  font-weight: 500;
+}
+.rev-btns {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  height: 100%;
+}
+.rev-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 10px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.rev-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+.rev-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.rev-btn .ico {
+  width: 10px;
+  height: 10px;
+}
 [data-theme="dark"] .status-popover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
 }
