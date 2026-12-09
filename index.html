@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261208e" />
+  <link rel="stylesheet" href="styles.css?v=20261209b" />
 </head>
 <body>
 
@@ -466,15 +466,21 @@
 
             <!-- 橫式請款單專屬欄位與操作 -->
             <div id="invOnlyControls">
-              <div class="form-group">
-                <label for="invDefaultRemark">備註簡稱</label>
-                <input id="invDefaultRemark" class="input" type="text" />
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="invDefaultRemark">備註簡稱</label>
+                  <input id="invDefaultRemark" class="input" type="text" />
+                </div>
+                <div class="form-group">
+                  <label for="invTotalOverride">合計金額覆寫（選填）</label>
+                  <input id="invTotalOverride" class="input num" type="number" step="any" placeholder="留空則自動加總" />
+                </div>
               </div>
 
               <div style="display:flex;flex-direction:column;gap:6px;margin-top:12px;">
                 <button id="toggleCalibBtn" class="btn btn-sm" type="button">
                   <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
-                  <span>對齊校準</span>
+                  <span>版面定位與字型設定</span>
                 </button>
                 <button id="exportInvoicePngBtn" class="btn btn-primary" type="button">
                   <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -489,6 +495,15 @@
 
             <!-- A4 正式報價單專屬控制 -->
             <div id="quoteOnlyControls" style="display:none;">
+              <div class="form-group">
+                <label>版面模式</label>
+                <div class="segmented" style="width:100%;">
+                  <button id="quoteLayoutFlatBtn" class="active" type="button" data-quote-layout="flat" style="flex:1;justify-content:center;padding:4px 6px;">一般明細</button>
+                  <button id="quoteLayoutGroupedBtn" type="button" data-quote-layout="grouped" style="flex:1;justify-content:center;padding:4px 6px;">分區明細＋小計</button>
+                  <button id="quoteLayoutSummaryBtn" type="button" data-quote-layout="summary" style="flex:1;justify-content:center;padding:4px 6px;">分區總表</button>
+                </div>
+              </div>
+
               <div class="form-group">
                 <label>稅別計算</label>
                 <div class="segmented" style="width:100%;">
@@ -622,23 +637,174 @@
               </div>
             </div>
 
-            <div id="calibControlsPanel" class="grid-frame no-print" style="display:none;padding:14px 16px;margin-top:12px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                <span style="font-size:12.5px;font-weight:500;">拖曳定位點微調座標</span>
-                <button id="resetCalibBtn" class="btn btn-ghost btn-sm" type="button">重設座標</button>
+            <div id="calibControlsPanel" class="grid-frame no-print" style="display:none;padding:16px;margin-top:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--border);">
+                <div>
+                  <span style="font-size:13px;font-weight:500;">版面定位與字型設定</span>
+                  <span style="font-size:11px;color:var(--ink-secondary);margin-left:6px;">支援畫布拖曳或數值微調，自動記憶</span>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button id="exportCalibJsonBtn" class="btn btn-sm" type="button">匯出設定 JSON</button>
+                  <label for="importCalibJsonInput" class="btn btn-sm" style="margin:0;cursor:pointer;">匯入設定 JSON</label>
+                  <input id="importCalibJsonInput" type="file" accept=".json,application/json" style="display:none;" />
+                  <button id="resetCalibBtn" class="btn btn-ghost btn-sm" type="button">重設預設值</button>
+                </div>
               </div>
-              <div class="form-grid-3" style="font-size:11.5px;">
+
+              <!-- 1. 表格位置、行距與水平分隔線 -->
+              <div style="font-size:11.5px;font-weight:500;color:var(--ink-secondary);margin-bottom:6px;">表格起始座標、行距與 8 列水平細線</div>
+              <div class="form-grid-3" style="font-size:11.5px;margin-bottom:10px;">
                 <div class="form-group" style="margin-bottom:0;">
-                  <label>行高 <span id="valRowH" class="num"></span>%</label>
-                  <input id="slRowH" type="range" min="3.5" max="9.5" step="0.1" style="width:100%;" />
+                  <label>表格起始 Y (%)</label>
+                  <input class="input num" type="number" step="0.2" data-calib="tableY" />
                 </div>
                 <div class="form-group" style="margin-bottom:0;">
-                  <label>字級 <span id="valFontSz" class="num"></span>px</label>
-                  <input id="slFontSz" type="range" min="16" max="40" step="1" style="width:100%;" />
+                  <label>每列行距 (%)</label>
+                  <input class="input num" type="number" step="0.1" data-calib="rowH" />
                 </div>
                 <div class="form-group" style="margin-bottom:0;">
-                  <label>標題 <span id="valTitleSz" class="num"></span>px</label>
-                  <input id="slTitleSz" type="range" min="24" max="64" step="1" style="width:100%;" />
+                  <label>線條粗細 / 顏色</label>
+                  <div style="display:flex;gap:4px;align-items:center;">
+                    <input class="input num" type="number" step="0.5" min="0.5" max="4" data-calib="lineWidth" style="width:62px;" />
+                    <input type="color" data-calib="lineColor" style="width:32px;height:28px;border:1px solid var(--border-strong);border-radius:4px;padding:1px;cursor:pointer;" />
+                    <label style="display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;font-size:11px;">
+                      <input type="checkbox" data-calib="showGridLines" style="accent-color:var(--ink-primary);" /> 顯示線
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <div class="form-grid-2" style="font-size:11.5px;margin-bottom:14px;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>分隔線起點 X (%)</label>
+                  <input class="input num" type="number" step="0.2" data-calib="lineStartX" />
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>分隔線終點 X (%)</label>
+                  <input class="input num" type="number" step="0.2" data-calib="lineEndX" />
+                </div>
+              </div>
+
+              <!-- 2. 各欄位獨立 X 座標與對齊 -->
+              <div style="font-size:11.5px;font-weight:500;color:var(--ink-secondary);margin-bottom:6px;padding-top:10px;border-top:1px solid var(--border);">明細欄位 X 軸座標 (%) 與對齊方式</div>
+              <div class="form-grid-3" style="font-size:11.5px;margin-bottom:10px;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>項目 X (%) / 對齊</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" step="0.2" data-calib="tableX" />
+                    <select class="select" data-calib="tableAlign" style="width:68px;"><option value="left">靠左</option><option value="center">置中</option><option value="right">靠右</option></select>
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>數量 X (%) / 對齊</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" step="0.2" data-calib="qtyX" />
+                    <select class="select" data-calib="qtyAlign" style="width:68px;"><option value="left">靠左</option><option value="center">置中</option><option value="right">靠右</option></select>
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>單價 X (%) / 對齊</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" step="0.2" data-calib="unitX" />
+                    <select class="select" data-calib="unitAlign" style="width:68px;"><option value="left">靠左</option><option value="center">置中</option><option value="right">靠右</option></select>
+                  </div>
+                </div>
+              </div>
+              <div class="form-grid-2" style="font-size:11.5px;margin-bottom:14px;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>總價 X (%) / 對齊</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" step="0.2" data-calib="totalX" />
+                    <select class="select" data-calib="totalAlign" style="width:74px;"><option value="left">靠左</option><option value="center">置中</option><option value="right">靠右</option></select>
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>備註 X (%) / 對齊</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" step="0.2" data-calib="remarkX" />
+                    <select class="select" data-calib="remarkAlign" style="width:74px;"><option value="left">靠左</option><option value="center">置中</option><option value="right">靠右</option></select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 3. 大標題 / date / Company / 合計 座標 -->
+              <div style="font-size:11.5px;font-weight:500;color:var(--ink-secondary);margin-bottom:6px;padding-top:10px;border-top:1px solid var(--border);">大標題、日期、公司抬頭與合計座標 (%)</div>
+              <div class="form-grid-2" style="font-size:11.5px;margin-bottom:14px;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>大標題 X / Y (%)</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" step="0.2" data-calib="titleX" />
+                    <input class="input num" type="number" step="0.2" data-calib="titleY" />
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>合計金額 X / Y (%)</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" step="0.2" data-calib="sumX" />
+                    <input class="input num" type="number" step="0.2" data-calib="sumY" />
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>date 日期 X / Y (%)</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" step="0.2" data-calib="dateX" />
+                    <input class="input num" type="number" step="0.2" data-calib="dateY" />
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>Company 抬頭 X / Y (%)</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" step="0.2" data-calib="companyX" />
+                    <input class="input num" type="number" step="0.2" data-calib="companyY" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4. 字型家族、字級、粗細與色彩 -->
+              <div style="font-size:11.5px;font-weight:500;color:var(--ink-secondary);margin-bottom:6px;padding-top:10px;border-top:1px solid var(--border);">字體、字級 (px)、字重與色彩</div>
+              <div class="form-grid-2" style="font-size:11.5px;margin-bottom:10px;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>字體家族</label>
+                  <select class="select" data-calib="fontFamily">
+                    <option value="sans">黑體（Noto Sans TC / 現代無襯線）</option>
+                    <option value="serif">明體（Noto Serif TC / 典雅襯線）</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>文字顏色</label>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <input type="color" data-calib="textColor" style="width:36px;height:28px;border:1px solid var(--border-strong);border-radius:4px;padding:1px;cursor:pointer;" />
+                    <input class="input num" type="text" data-calib="textColor" />
+                  </div>
+                </div>
+              </div>
+              <div class="form-grid-2" style="font-size:11.5px;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>大標題 字級 / 字重</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" min="16" max="72" data-calib="titleSz" />
+                    <select class="select" data-calib="titleWeight" style="width:86px;"><option value="300">300 細</option><option value="400">400 常</option><option value="500">500 中</option><option value="600">600 粗</option></select>
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>表格內文 字級 / 字重</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" min="12" max="44" data-calib="fontSz" />
+                    <select class="select" data-calib="bodyWeight" style="width:86px;"><option value="300">300 細</option><option value="400">400 常</option><option value="500">500 中</option><option value="600">600 粗</option></select>
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>合計金額 字級 / 字重</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" min="14" max="48" data-calib="sumSz" />
+                    <select class="select" data-calib="sumWeight" style="width:86px;"><option value="300">300 細</option><option value="400">400 常</option><option value="500">500 中</option><option value="600">600 粗</option></select>
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>底部資訊 字級 / 字重</label>
+                  <div style="display:flex;gap:4px;">
+                    <input class="input num" type="number" min="12" max="40" data-calib="footSz" />
+                    <select class="select" data-calib="footWeight" style="width:86px;"><option value="300">300 細</option><option value="400">400 常</option><option value="500">500 中</option><option value="600">600 粗</option></select>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1440,6 +1606,6 @@
   <datalist id="zoneNamesList"></datalist>
   <div id="toastStack" class="toast-stack"></div>
 
-  <script src="app.js?v=20261208e"></script>
+  <script src="app.js?v=20261209b"></script>
 </body>
 </html>

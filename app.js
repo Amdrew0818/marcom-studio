@@ -14,7 +14,7 @@ const KEYS = {
   THEME: "marcom_ui_theme",
   CAL_COLOR: "marcom_cal_color",
   INV_BG: "marcom_invoice_bg_dataurl",
-  INV_CALIB: "marcom_invoice_calib_v1",
+  INV_CALIB: "marcom_invoice_layout_v1",
   LOGO_SRC: "marcom_brand_logo_src",
   LOGO_INVERT: "marcom_brand_logo_invert",
   SORT_BY: "marcom_sort_by",
@@ -52,21 +52,42 @@ const TECH_STATUS_COLORS = {
 const DEFAULT_CALIB = {
   titleX: 9.8,
   titleY: 26.0,
-  tableX: 8.5,
-  tableY: 32.2,
-  rowH: 6.2,
-  qtyX: 54.0,
-  unitX: 64.5,
-  totalX: 76.5,
-  remarkX: 83.0,
-  sumX: 76.5,
-  sumY: 85.2,
-  companyX: 16.0,
-  companyY: 85.0,
-  dateX: 16.0,
+  tableX: 10.2,
+  tableY: 46.8,
+  rowH: 4.9,
+  qtyX: 43.2,
+  unitX: 59.5,
+  totalX: 74.5,
+  remarkX: 85.5,
+  sumX: 86.5,
+  sumY: 85.4,
+  companyX: 33.5,
+  companyY: 91.2,
+  dateX: 14.5,
   dateY: 91.2,
-  fontSz: 24,
-  titleSz: 40,
+
+  tableAlign: "left",
+  qtyAlign: "center",
+  unitAlign: "right",
+  totalAlign: "right",
+  remarkAlign: "center",
+
+  showGridLines: true,
+  lineStartX: 9.8,
+  lineEndX: 90.2,
+  lineWidth: 1,
+  lineColor: "#D4D4D8",
+
+  fontFamily: "sans",
+  textColor: "#1C1C1E",
+  titleSz: 34,
+  titleWeight: "400",
+  fontSz: 22,
+  bodyWeight: "400",
+  sumSz: 26,
+  sumWeight: "500",
+  footSz: 20,
+  footWeight: "400",
 };
 
 // 與請款單建築美學一致的預設極簡「AR」幾何線條 SVG 徽標（28x28）
@@ -121,6 +142,7 @@ const state = {
 
   // 單據中心（橫式請款單 ＋ A4 正式報價單）
   docMode: "invoice", // invoice | quote
+  quoteLayoutMode: "flat", // flat | grouped | summary
   quoteTaxIncl: false,
   quoteDateFmt: "AD", // AD | ROC
   studioProfile: loadStudioProfile(),
@@ -247,7 +269,7 @@ function setLogoAutoInvert(enabled) {
 
 function loadSavedCalib() {
   try {
-    const raw = localStorage.getItem(KEYS.INV_CALIB);
+    const raw = localStorage.getItem(KEYS.INV_CALIB) || localStorage.getItem("marcom_invoice_calib_v1");
     if (!raw) return { ...DEFAULT_CALIB };
     const parsed = { ...DEFAULT_CALIB, ...JSON.parse(raw) };
     if (parsed.titleY === 16.5) {
@@ -1552,6 +1574,7 @@ function buildInvoiceRows() {
         } else {
           items.forEach((it) => {
             rows.push({
+              zone: it["所屬分區"] || "",
               name: it["所屬分區"] ? `${it["所屬分區"]}｜${it["細項名稱"]}` : it["細項名稱"],
               qty: "",
               unit: "",
@@ -1591,7 +1614,7 @@ function buildInvoiceRows() {
         const line = it["內部估計費用"] !== "" ? num(it["內部估計費用"]) : num(it["數量"]) * num(it["單價"]);
         const unit = it["單價"] !== "" ? num(it["單價"]) : qty > 0 ? Math.round(line / qty) : line;
         sum += line;
-        rows.push({ name: `${p["案件名稱"]}｜${it["細項名稱"]}`, qty, unit, total: line, remark });
+        rows.push({ zone: it["所屬分區"] || "", name: `${p["案件名稱"]}｜${it["細項名稱"]}`, qty, unit, total: line, remark });
       });
       grandTotal += sum > 0 ? sum : due;
     }
@@ -1599,9 +1622,16 @@ function buildInvoiceRows() {
   return { rows, grandTotal };
 }
 
+function syncQuoteLayoutButtons() {
+  document.querySelectorAll("[data-quote-layout]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.quoteLayout === state.quoteLayoutMode);
+  });
+}
+
 function syncInvoiceDraftFromSelection() {
   const { rows } = buildInvoiceRows();
   state.invDraftRows = rows.map((r) => ({
+    zone: r.zone !== undefined ? String(r.zone) : "",
     name: r.name !== undefined ? String(r.name) : "",
     qty: r.qty !== undefined && r.qty !== "" ? r.qty : "",
     unit: r.unit !== undefined && r.unit !== "" ? r.unit : "",
@@ -1610,6 +1640,9 @@ function syncInvoiceDraftFromSelection() {
     isCustom: false,
   }));
   state.invDraftDirty = false;
+  const distinctZones = new Set(state.invDraftRows.map((r) => r.zone.trim()).filter(Boolean));
+  state.quoteLayoutMode = distinctZones.size >= 2 ? "grouped" : "flat";
+  syncQuoteLayoutButtons();
 }
 
 function getActiveInvoiceData() {
@@ -1659,6 +1692,7 @@ function renderInvoiceDraftList() {
       return `
         <div class="inv-draft-row">
           <div class="inv-draft-top">
+            <input class="input inv-draft-zone-input" type="text" data-inv-draft="zone" data-idx="${idx}" value="${esc(r.zone || "")}" placeholder="分區" title="所屬分區（僅本次有效）" />
             <input class="input" type="text" data-inv-draft="name" data-idx="${idx}" value="${esc(r.name)}" placeholder="品項名稱" />
             <div class="inv-draft-actions">
               <button class="btn btn-ghost btn-icon" type="button" data-inv-move="-1" data-idx="${idx}" title="上移" ${idx === 0 ? "disabled" : ""}>${svgIcon("chevron-up")}</button>
@@ -1822,47 +1856,72 @@ function renderInvoiceCanvas() {
   }
 
   const visible = rows.length > 8 && state.invPaginate ? rows.slice((state.invPage - 1) * 8, state.invPage * 8) : rows.slice(0, 8);
-  const sans = '"Noto Sans TC", "Inter", "Microsoft JhengHei", sans-serif';
-  ctx.fillStyle = "#09090b";
+  const fontStack =
+    c.fontFamily === "serif"
+      ? '"Noto Serif TC", "PMingLiU", "新細明體", serif'
+      : '"Noto Sans TC", "Inter", "Microsoft JhengHei", sans-serif';
+  ctx.fillStyle = c.textColor || "#1C1C1E";
   ctx.textBaseline = "alphabetic";
 
   const title = ($("invDocTitle").value || "").trim();
   if (title) {
-    ctx.font = `500 ${Math.round(c.titleSz * sf)}px ${sans}`;
+    ctx.font = `${c.titleWeight || "400"} ${Math.round(num(c.titleSz) * sf)}px ${fontStack}`;
     ctx.textAlign = "left";
     ctx.fillText(title, (c.titleX / 100) * w, (c.titleY / 100) * h);
   }
 
-  const fPx = Math.round(c.fontSz * sf);
-  ctx.font = `400 ${fPx}px ${sans}`;
   const sx = (c.tableX / 100) * w;
   const sy = (c.tableY / 100) * h;
   const rh = (c.rowH / 100) * h;
 
+  // 固定繪製 8 列水平細線（每列之間與最末列下方）
+  if (c.showGridLines !== false) {
+    const lx1 = (num(c.lineStartX) / 100) * w;
+    const lx2 = (num(c.lineEndX) / 100) * w;
+    ctx.save();
+    ctx.strokeStyle = c.lineColor || "#D4D4D8";
+    ctx.lineWidth = Math.max(0.5, num(c.lineWidth) || 1) * sf;
+    for (let i = 0; i < 8; i++) {
+      const ly = sy + i * rh + rh * 0.30;
+      ctx.beginPath();
+      ctx.moveTo(lx1, ly);
+      ctx.lineTo(lx2, ly);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  const fPx = Math.round(num(c.fontSz) * sf);
+  ctx.font = `${c.bodyWeight || "400"} ${fPx}px ${fontStack}`;
   visible.forEach((r, idx) => {
     const y = sy + idx * rh;
-    ctx.textAlign = "left";
+    ctx.textAlign = c.tableAlign || "left";
     ctx.fillText(String(r.name || ""), sx, y);
     if (state.invMode === "A") {
-      ctx.textAlign = "right";
+      ctx.textAlign = c.qtyAlign || "center";
       if (r.qty !== "") ctx.fillText(String(r.qty), (c.qtyX / 100) * w, y);
+      ctx.textAlign = c.unitAlign || "right";
       if (r.unit !== "") ctx.fillText(fmtPlain(r.unit), (c.unitX / 100) * w, y);
+      ctx.textAlign = c.totalAlign || "right";
       if (r.total !== "") ctx.fillText(fmtPlain(r.total), (c.totalX / 100) * w, y);
-      ctx.textAlign = "left";
+      ctx.textAlign = c.remarkAlign || "center";
       if (r.remark) ctx.fillText(String(r.remark), (c.remarkX / 100) * w, y);
     }
   });
 
+  const ovRaw = $("invTotalOverride") ? $("invTotalOverride").value.trim() : "";
   const sumVal =
-    rows.length > 8 && state.invPaginate && state.invPage < totalPages
-      ? visible.reduce((a, r) => a + num(r.total), 0)
-      : grandTotal;
+    ovRaw !== ""
+      ? num(ovRaw)
+      : rows.length > 8 && state.invPaginate && state.invPage < totalPages
+        ? visible.reduce((a, r) => a + num(r.total), 0)
+        : grandTotal;
 
-  ctx.font = `500 ${Math.round((c.fontSz + 4) * sf)}px ${sans}`;
+  ctx.font = `${c.sumWeight || "500"} ${Math.round(num(c.sumSz || 26) * sf)}px ${fontStack}`;
   ctx.textAlign = "right";
   ctx.fillText(fmtPlain(sumVal), (c.sumX / 100) * w, (c.sumY / 100) * h);
 
-  ctx.font = `400 ${fPx}px ${sans}`;
+  ctx.font = `${c.footWeight || "400"} ${Math.round(num(c.footSz || 20) * sf)}px ${fontStack}`;
   ctx.textAlign = "left";
   const comp = ($("invCompany").value || "").trim();
   const rawDate = $("invDate").value || todayYMD();
@@ -1874,6 +1933,51 @@ function renderInvoiceCanvas() {
   renderCalibPins();
 }
 
+function syncCalibPanelInputs() {
+  const c = state.invCalib;
+  document.querySelectorAll("[data-calib]").forEach((el) => {
+    const k = el.dataset.calib;
+    if (el.type === "checkbox") el.checked = c[k] !== false;
+    else if (c[k] !== undefined) el.value = c[k];
+  });
+}
+
+function exportCalibJson() {
+  const payload = {
+    app: "MARCOM & DESIGN 請款單版面設定",
+    exportedAt: new Date().toISOString(),
+    layout: state.invCalib,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `請款單版面設定_${todayYMD().replace(/-/g, "")}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast("已匯出請款單版面設定 JSON", "success");
+}
+
+function importCalibJson(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || "{}"));
+      const layout = parsed.layout || parsed;
+      if (!layout || layout.tableX === undefined || layout.tableY === undefined) {
+        return showToast("設定檔格式不符", "error");
+      }
+      state.invCalib = { ...DEFAULT_CALIB, ...layout };
+      saveCalib();
+      syncCalibPanelInputs();
+      renderInvoiceCanvas();
+      showToast("已匯入並套用版面設定", "success");
+    } catch (err) {
+      showToast("無法解析 JSON：" + err.message, "error");
+    }
+  };
+  reader.readAsText(file, "utf-8");
+}
+
 function renderCalibPins() {
   const ov = $("calibOverlay");
   ov.classList.toggle("active", state.invCalibMode);
@@ -1882,13 +1986,8 @@ function renderCalibPins() {
     ov.innerHTML = "";
     return;
   }
+  syncCalibPanelInputs();
   const c = state.invCalib;
-  $("slRowH").value = c.rowH;
-  $("valRowH").textContent = c.rowH.toFixed(1);
-  $("slFontSz").value = c.fontSz;
-  $("valFontSz").textContent = c.fontSz;
-  $("slTitleSz").value = c.titleSz;
-  $("valTitleSz").textContent = c.titleSz;
 
   const pins = [
     { label: "標題", x: c.titleX, y: c.titleY, xk: "titleX", yk: "titleY" },
@@ -2039,6 +2138,36 @@ function computeQuoteTotals() {
   return { rows, subTotal, taxAmt, total };
 }
 
+function groupQuoteRowsByZone(rows) {
+  const zoneMap = new Map();
+  const unzoned = [];
+  rows.forEach((r) => {
+    const z = (r.zone || "").trim();
+    if (z) {
+      if (!zoneMap.has(z)) zoneMap.set(z, []);
+      zoneMap.get(z).push(r);
+    } else {
+      unzoned.push(r);
+    }
+  });
+  const groups = [];
+  zoneMap.forEach((items, zoneName) => {
+    groups.push({
+      zoneName,
+      items,
+      subtotal: items.reduce((a, x) => a + num(x.total), 0),
+    });
+  });
+  if (unzoned.length) {
+    groups.push({
+      zoneName: "通用 / 其他項目",
+      items: unzoned,
+      subtotal: unzoned.reduce((a, x) => a + num(x.total), 0),
+    });
+  }
+  return groups;
+}
+
 function renderQuoteA4Sheet() {
   const sheet = $("quoteA4Sheet");
   if (!sheet) return;
@@ -2072,57 +2201,100 @@ function renderQuoteA4Sheet() {
        </div>`
     : "";
 
-  const rowsHtml = rows.length
-    ? rows
-        .map((r, i) => {
-          const qtyStr = r.qty !== "" && r.qty !== undefined ? String(r.qty) : "1";
-          const unitVal = r.unit !== "" && r.unit !== undefined ? fmtPlain(r.unit) : r.total !== "" ? fmtPlain(r.total) : "—";
-          const totVal = r.total !== "" && r.total !== undefined ? fmtPlain(r.total) : "—";
-          return `
-            <tr>
-              <td class="num" style="color:#71717a;width:36px;">${String(i + 1).padStart(2, "0")}</td>
-              <td>
-                <div style="font-weight:500;">${esc(r.name || "—")}</div>
-                ${r.remark ? `<div style="font-size:11px;color:#71717a;margin-top:2px;">${esc(r.remark)}</div>` : ""}
-              </td>
-              <td class="num" style="text-align:right;width:54px;">${esc(qtyStr)}</td>
-              <td class="num" style="text-align:right;width:88px;">${esc(unitVal)}</td>
-              <td class="num" style="text-align:right;width:96px;font-weight:500;">${esc(totVal)}</td>
-            </tr>
-          `;
-        })
-        .join("")
-    : `<tr><td colspan="5" style="text-align:center;color:#71717a;padding:28px 0;">請於左側勾選案件或新增報價明細列</td></tr>`;
+  const renderItemTr = (r, i) => {
+    const qtyStr = r.qty !== "" && r.qty !== undefined ? String(r.qty) : "1";
+    const unitVal = r.unit !== "" && r.unit !== undefined ? fmtPlain(r.unit) : r.total !== "" ? fmtPlain(r.total) : "—";
+    const totVal = r.total !== "" && r.total !== undefined ? fmtPlain(r.total) : "—";
+    return `
+      <tr>
+        <td class="num" style="color:#71717a;width:36px;">${String(i + 1).padStart(2, "0")}</td>
+        <td>
+          <div style="font-weight:500;">${esc(r.name || "—")}</div>
+          ${r.remark ? `<div style="font-size:11px;color:#71717a;margin-top:2px;">${esc(r.remark)}</div>` : ""}
+        </td>
+        <td class="num" style="text-align:right;width:54px;">${esc(qtyStr)}</td>
+        <td class="num" style="text-align:right;width:88px;">${esc(unitVal)}</td>
+        <td class="num" style="text-align:right;width:96px;font-weight:500;">${esc(totVal)}</td>
+      </tr>
+    `;
+  };
 
-  sheet.innerHTML = `
-    <div>
-      <div class="qa4-head">
-        <div class="qa4-brand">
-          ${logoHtml}
-          <div>
-            <div style="font-size:15px;font-weight:500;letter-spacing:0.04em;">${esc(studioName)}</div>
-            ${studioParts.length ? `<div style="font-size:11px;color:#52525b;margin-top:4px;">${esc(studioParts.join(" ｜ "))}</div>` : ""}
+  let bodyContentHtml = "";
+  if (!rows.length) {
+    bodyContentHtml = `
+      <table class="qa4-table">
+        <tbody><tr><td colspan="5" style="text-align:center;color:#71717a;padding:28px 0;">請於左側勾選案件或新增報價明細列</td></tr></tbody>
+      </table>
+    `;
+  } else if (state.quoteLayoutMode === "grouped") {
+    const groups = groupQuoteRowsByZone(rows);
+    bodyContentHtml = groups
+      .map(
+        (g) => `
+          <div class="qa4-zone-block">
+            <div class="qa4-zone-bar">
+              <span>${esc(g.zoneName)}</span>
+              <span class="num" style="color:#71717a;font-size:11px;">${g.items.length} 項</span>
+            </div>
+            <table class="qa4-table">
+              <thead>
+                <tr>
+                  <th style="width:36px;">#</th>
+                  <th>項目明細與規格說明</th>
+                  <th style="text-align:right;width:54px;">數量</th>
+                  <th style="text-align:right;width:88px;">單價</th>
+                  <th style="text-align:right;width:96px;">小計</th>
+                </tr>
+              </thead>
+              <tbody>${g.items.map((r, i) => renderItemTr(r, i)).join("")}</tbody>
+            </table>
+            <div class="qa4-zone-sub">
+              <span style="color:#52525b;">分區小計</span>
+              <span class="num" style="font-weight:600;">NT$ ${fmtPlain(g.subtotal)}</span>
+            </div>
           </div>
-        </div>
-        <div class="qa4-title-wrap">
-          <div class="qa4-title">報 價 單</div>
-          <div class="qa4-sub">QUOTATION</div>
-        </div>
-      </div>
-
-      <div class="qa4-meta-grid">
-        <div>
-          <div class="qa4-meta-row"><span class="qa4-meta-lbl">客戶單位</span><strong>${esc(company)}</strong></div>
-          <div class="qa4-meta-row"><span class="qa4-meta-lbl">聯絡窗口</span><span>${esc(contact)}</span></div>
-          <div class="qa4-meta-row"><span class="qa4-meta-lbl">聯絡方式</span><span>${esc(phone)}</span></div>
-        </div>
-        <div>
-          <div class="qa4-meta-row"><span class="qa4-meta-lbl">專案名稱</span><strong>${esc(title)}</strong></div>
-          <div class="qa4-meta-row"><span class="qa4-meta-lbl">報價日期</span><span class="num">${esc(qDate)}</span></div>
-          <div class="qa4-meta-row"><span class="qa4-meta-lbl">有效期限</span><span class="num">${esc(validDate)}</span></div>
-        </div>
-      </div>
-
+        `
+      )
+      .join("");
+  } else if (state.quoteLayoutMode === "summary") {
+    const groups = groupQuoteRowsByZone(rows);
+    bodyContentHtml = `
+      <table class="qa4-table">
+        <thead>
+          <tr>
+            <th style="width:36px;">#</th>
+            <th>分區項目摘要</th>
+            <th style="text-align:right;width:64px;">項數</th>
+            <th style="text-align:right;width:120px;">分區金額</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${groups
+            .map((g, i) => {
+              const summaryText = g.items
+                .map((it) => it.name)
+                .filter(Boolean)
+                .slice(0, 6)
+                .join("、");
+              const more = g.items.length > 6 ? ` 等 ${g.items.length} 項` : "";
+              return `
+                <tr>
+                  <td class="num" style="color:#71717a;width:36px;">${String(i + 1).padStart(2, "0")}</td>
+                  <td>
+                    <div style="font-weight:500;">${esc(g.zoneName)}</div>
+                    <div style="font-size:11px;color:#71717a;margin-top:2px;">${esc(summaryText + more)}</div>
+                  </td>
+                  <td class="num" style="text-align:right;">${g.items.length}</td>
+                  <td class="num" style="text-align:right;font-weight:500;">NT$ ${fmtPlain(g.subtotal)}</td>
+                </tr>
+              `;
+            })
+            .join("")}
+        </tbody>
+      </table>
+    `;
+  } else {
+    bodyContentHtml = `
       <table class="qa4-table">
         <thead>
           <tr>
@@ -2133,45 +2305,96 @@ function renderQuoteA4Sheet() {
             <th style="text-align:right;width:96px;">小計</th>
           </tr>
         </thead>
-        <tbody>${rowsHtml}</tbody>
+        <tbody>${rows.map((r, i) => renderItemTr(r, i)).join("")}</tbody>
       </table>
+    `;
+  }
 
-      <div class="qa4-totals">
-        <div class="qa4-total-row">
-          <span style="color:#71717a;">未稅小計</span>
-          <span class="num">NT$ ${fmtPlain(subTotal)}</span>
-        </div>
-        ${
-          state.quoteTaxIncl
-            ? `<div class="qa4-total-row">
-                 <span style="color:#71717a;">營業稅 (5%)</span>
-                 <span class="num">NT$ ${fmtPlain(taxAmt)}</span>
-               </div>`
-            : `<div class="qa4-total-row">
-                 <span style="color:#71717a;">稅別</span>
-                 <span>未稅報價</span>
-               </div>`
-        }
-        <div class="qa4-total-row grand">
-          <span>${state.quoteTaxIncl ? "含稅總計" : "報價總計"}</span>
-          <span class="num">NT$ ${fmtPlain(total)}</span>
-        </div>
-      </div>
-    </div>
+  sheet.innerHTML = `
+    <table class="qa4-print-table">
+      <thead class="qa4-print-running-head">
+        <tr>
+          <td>
+            <div class="qa4-running-bar">
+              <span>${esc(studioName)} ｜ 報價單 QUOTATION</span>
+              <span class="num">${esc(title)} · ${esc(qDate)}</span>
+            </div>
+          </td>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <div>
+              <div class="qa4-head">
+                <div class="qa4-brand">
+                  ${logoHtml}
+                  <div>
+                    <div style="font-size:15px;font-weight:500;letter-spacing:0.04em;">${esc(studioName)}</div>
+                    ${studioParts.length ? `<div style="font-size:11px;color:#52525b;margin-top:4px;">${esc(studioParts.join(" ｜ "))}</div>` : ""}
+                  </div>
+                </div>
+                <div class="qa4-title-wrap">
+                  <div class="qa4-title">報 價 單</div>
+                  <div class="qa4-sub">QUOTATION</div>
+                </div>
+              </div>
 
-    <div class="qa4-foot">
-      <div>
-        <div style="font-weight:500;color:#09090b;margin-bottom:5px;">報價說明與條款</div>
-        <div class="qa4-terms">${esc(terms)}</div>
-        ${bankHtml}
-      </div>
-      <div class="qa4-sign-box">
-        <div style="font-weight:500;color:#09090b;">客戶確認簽章</div>
-        <div style="border-top:1px solid #d4d4d8;padding-top:5px;font-size:10.5px;color:#71717a;">
-          簽名 / 日期
-        </div>
-      </div>
-    </div>
+              <div class="qa4-meta-grid">
+                <div>
+                  <div class="qa4-meta-row"><span class="qa4-meta-lbl">客戶單位</span><strong>${esc(company)}</strong></div>
+                  <div class="qa4-meta-row"><span class="qa4-meta-lbl">聯絡窗口</span><span>${esc(contact)}</span></div>
+                  <div class="qa4-meta-row"><span class="qa4-meta-lbl">聯絡方式</span><span>${esc(phone)}</span></div>
+                </div>
+                <div>
+                  <div class="qa4-meta-row"><span class="qa4-meta-lbl">專案名稱</span><strong>${esc(title)}</strong></div>
+                  <div class="qa4-meta-row"><span class="qa4-meta-lbl">報價日期</span><span class="num">${esc(qDate)}</span></div>
+                  <div class="qa4-meta-row"><span class="qa4-meta-lbl">有效期限</span><span class="num">${esc(validDate)}</span></div>
+                </div>
+              </div>
+
+              ${bodyContentHtml}
+
+              <div class="qa4-totals">
+                <div class="qa4-total-row">
+                  <span style="color:#71717a;">未稅小計</span>
+                  <span class="num">NT$ ${fmtPlain(subTotal)}</span>
+                </div>
+                ${
+                  state.quoteTaxIncl
+                    ? `<div class="qa4-total-row">
+                         <span style="color:#71717a;">營業稅 (5%)</span>
+                         <span class="num">NT$ ${fmtPlain(taxAmt)}</span>
+                       </div>`
+                    : `<div class="qa4-total-row">
+                         <span style="color:#71717a;">稅別</span>
+                         <span>未稅報價</span>
+                       </div>`
+                }
+                <div class="qa4-total-row grand">
+                  <span>${state.quoteTaxIncl ? "含稅總計" : "報價總計"}</span>
+                  <span class="num">NT$ ${fmtPlain(total)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="qa4-foot">
+              <div>
+                <div style="font-weight:500;color:#09090b;margin-bottom:5px;">報價說明與條款</div>
+                <div class="qa4-terms">${esc(terms)}</div>
+                ${bankHtml}
+              </div>
+              <div class="qa4-sign-box">
+                <div style="font-weight:500;color:#09090b;">客戶確認簽章</div>
+                <div style="border-top:1px solid #d4d4d8;padding-top:5px;font-size:10.5px;color:#71717a;">
+                  簽名 / 日期
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   `;
 }
 
@@ -2284,64 +2507,180 @@ function exportQuotePng() {
     ctx.stroke();
 
     let y = 374;
-    ctx.fillStyle = "#fafafa";
-    ctx.fillRect(padX, y - 30, rightX - padX, 40);
-    ctx.strokeStyle = "#09090b";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(padX, y + 10);
-    ctx.lineTo(rightX, y + 10);
-    ctx.stroke();
+    if (state.quoteLayoutMode === "grouped") {
+      const groups = groupQuoteRowsByZone(rows);
+      groups.forEach((g) => {
+        if (y > h - 420) return;
+        ctx.fillStyle = "#f4f4f5";
+        ctx.fillRect(padX, y - 26, rightX - padX, 34);
+        ctx.strokeStyle = "#e4e4e7";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(padX, y - 26, rightX - padX, 34);
 
-    ctx.fillStyle = "#52525b";
-    ctx.font = '500 17px "Noto Sans TC", sans-serif';
-    ctx.textAlign = "left";
-    ctx.fillText("#", padX + 10, y - 4);
-    ctx.fillText("項目明細與規格說明", padX + 60, y - 4);
-    ctx.textAlign = "right";
-    ctx.fillText("數量", 880, y - 4);
-    ctx.fillText("單價", 1015, y - 4);
-    ctx.fillText("小計", rightX - 10, y - 4);
+        ctx.fillStyle = "#09090b";
+        ctx.font = '500 17px "Noto Sans TC", sans-serif';
+        ctx.textAlign = "left";
+        ctx.fillText(g.zoneName, padX + 12, y - 4);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#71717a";
+        ctx.font = '400 15px "Inter", sans-serif';
+        ctx.fillText(`${g.items.length} 項`, rightX - 12, y - 4);
 
-    y += 46;
-    rows.slice(0, 14).forEach((r, idx) => {
+        y += 34;
+        g.items.forEach((r, idx) => {
+          if (y > h - 380) return;
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#71717a";
+          ctx.font = '400 15px "Inter", monospace';
+          ctx.fillText(String(idx + 1).padStart(2, "0"), padX + 12, y);
+
+          ctx.fillStyle = "#09090b";
+          ctx.font = '500 17px "Noto Sans TC", sans-serif';
+          ctx.fillText(String(r.name || "—").slice(0, 34), padX + 54, y);
+
+          const qtyStr = r.qty !== "" && r.qty !== undefined ? String(r.qty) : "1";
+          const unitVal = r.unit !== "" && r.unit !== undefined ? fmtPlain(r.unit) : r.total !== "" ? fmtPlain(r.total) : "—";
+          const totVal = r.total !== "" && r.total !== undefined ? fmtPlain(r.total) : "—";
+          ctx.textAlign = "right";
+          ctx.font = '400 16px "Inter", monospace';
+          ctx.fillText(qtyStr, 880, y);
+          ctx.fillText(unitVal, 1015, y);
+          ctx.font = '500 16px "Inter", monospace';
+          ctx.fillText(totVal, rightX - 12, y);
+
+          y += 16;
+          ctx.strokeStyle = "#e4e4e7";
+          ctx.beginPath();
+          ctx.moveTo(padX, y);
+          ctx.lineTo(rightX, y);
+          ctx.stroke();
+          y += 28;
+        });
+
+        ctx.fillStyle = "#fafafa";
+        ctx.fillRect(padX, y - 22, rightX - padX, 32);
+        ctx.fillStyle = "#52525b";
+        ctx.font = '400 15px "Noto Sans TC", sans-serif';
+        ctx.textAlign = "right";
+        ctx.fillText("分區小計", rightX - 150, y);
+        ctx.fillStyle = "#09090b";
+        ctx.font = '600 17px "Inter", monospace';
+        ctx.fillText(`NT$ ${fmtPlain(g.subtotal)}`, rightX - 12, y);
+        y += 42;
+      });
+    } else if (state.quoteLayoutMode === "summary") {
+      const groups = groupQuoteRowsByZone(rows);
+      ctx.fillStyle = "#fafafa";
+      ctx.fillRect(padX, y - 30, rightX - padX, 40);
+      ctx.strokeStyle = "#09090b";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padX, y + 10);
+      ctx.lineTo(rightX, y + 10);
+      ctx.stroke();
+
+      ctx.fillStyle = "#52525b";
+      ctx.font = '500 17px "Noto Sans TC", sans-serif';
       ctx.textAlign = "left";
-      ctx.fillStyle = "#71717a";
-      ctx.font = '400 17px "Inter", monospace';
-      ctx.fillText(String(idx + 1).padStart(2, "0"), padX + 10, y);
-
-      ctx.fillStyle = "#09090b";
-      ctx.font = '500 19px "Noto Sans TC", sans-serif';
-      ctx.fillText(String(r.name || "—").slice(0, 32), padX + 60, y);
-
-      const qtyStr = r.qty !== "" && r.qty !== undefined ? String(r.qty) : "1";
-      const unitVal = r.unit !== "" && r.unit !== undefined ? fmtPlain(r.unit) : r.total !== "" ? fmtPlain(r.total) : "—";
-      const totVal = r.total !== "" && r.total !== undefined ? fmtPlain(r.total) : "—";
-
+      ctx.fillText("#", padX + 10, y - 4);
+      ctx.fillText("分區項目摘要", padX + 60, y - 4);
       ctx.textAlign = "right";
-      ctx.font = '400 18px "Inter", monospace';
-      ctx.fillText(qtyStr, 880, y);
-      ctx.fillText(unitVal, 1015, y);
-      ctx.font = '500 18px "Inter", monospace';
-      ctx.fillText(totVal, rightX - 10, y);
+      ctx.fillText("項數", 930, y - 4);
+      ctx.fillText("分區金額", rightX - 10, y - 4);
 
-      if (r.remark) {
+      y += 46;
+      groups.slice(0, 12).forEach((g, idx) => {
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#71717a";
+        ctx.font = '400 17px "Inter", monospace';
+        ctx.fillText(String(idx + 1).padStart(2, "0"), padX + 10, y);
+
+        ctx.fillStyle = "#09090b";
+        ctx.font = '500 19px "Noto Sans TC", sans-serif';
+        ctx.fillText(String(g.zoneName).slice(0, 32), padX + 60, y);
+
+        ctx.textAlign = "right";
+        ctx.font = '400 18px "Inter", monospace';
+        ctx.fillText(String(g.items.length), 930, y);
+        ctx.font = '500 18px "Inter", monospace';
+        ctx.fillText(`NT$ ${fmtPlain(g.subtotal)}`, rightX - 10, y);
+
         y += 24;
         ctx.textAlign = "left";
         ctx.fillStyle = "#71717a";
         ctx.font = '400 15px "Noto Sans TC", sans-serif';
-        ctx.fillText(String(r.remark).slice(0, 44), padX + 60, y);
-      }
+        const sumText = g.items.map((it) => it.name).filter(Boolean).slice(0, 5).join("、");
+        ctx.fillText(sumText.slice(0, 46), padX + 60, y);
 
-      y += 22;
-      ctx.strokeStyle = "#e4e4e7";
-      ctx.lineWidth = 1;
+        y += 22;
+        ctx.strokeStyle = "#e4e4e7";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, y);
+        ctx.lineTo(rightX, y);
+        ctx.stroke();
+        y += 34;
+      });
+    } else {
+      ctx.fillStyle = "#fafafa";
+      ctx.fillRect(padX, y - 30, rightX - padX, 40);
+      ctx.strokeStyle = "#09090b";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(padX, y);
-      ctx.lineTo(rightX, y);
+      ctx.moveTo(padX, y + 10);
+      ctx.lineTo(rightX, y + 10);
       ctx.stroke();
-      y += 34;
-    });
+
+      ctx.fillStyle = "#52525b";
+      ctx.font = '500 17px "Noto Sans TC", sans-serif';
+      ctx.textAlign = "left";
+      ctx.fillText("#", padX + 10, y - 4);
+      ctx.fillText("項目明細與規格說明", padX + 60, y - 4);
+      ctx.textAlign = "right";
+      ctx.fillText("數量", 880, y - 4);
+      ctx.fillText("單價", 1015, y - 4);
+      ctx.fillText("小計", rightX - 10, y - 4);
+
+      y += 46;
+      rows.slice(0, 14).forEach((r, idx) => {
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#71717a";
+        ctx.font = '400 17px "Inter", monospace';
+        ctx.fillText(String(idx + 1).padStart(2, "0"), padX + 10, y);
+
+        ctx.fillStyle = "#09090b";
+        ctx.font = '500 19px "Noto Sans TC", sans-serif';
+        ctx.fillText(String(r.name || "—").slice(0, 32), padX + 60, y);
+
+        const qtyStr = r.qty !== "" && r.qty !== undefined ? String(r.qty) : "1";
+        const unitVal = r.unit !== "" && r.unit !== undefined ? fmtPlain(r.unit) : r.total !== "" ? fmtPlain(r.total) : "—";
+        const totVal = r.total !== "" && r.total !== undefined ? fmtPlain(r.total) : "—";
+
+        ctx.textAlign = "right";
+        ctx.font = '400 18px "Inter", monospace';
+        ctx.fillText(qtyStr, 880, y);
+        ctx.fillText(unitVal, 1015, y);
+        ctx.font = '500 18px "Inter", monospace';
+        ctx.fillText(totVal, rightX - 10, y);
+
+        if (r.remark) {
+          y += 24;
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#71717a";
+          ctx.font = '400 15px "Noto Sans TC", sans-serif';
+          ctx.fillText(String(r.remark).slice(0, 44), padX + 60, y);
+        }
+
+        y += 22;
+        ctx.strokeStyle = "#e4e4e7";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, y);
+        ctx.lineTo(rightX, y);
+        ctx.stroke();
+        y += 34;
+      });
+    }
 
     const ty = Math.max(y + 18, 1240);
     ctx.strokeStyle = "#09090b";
@@ -3007,6 +3346,8 @@ async function handleMarkInvoiced(force = false) {
   const ids = Array.from(state.invSelectedIds);
   if (!ids.length) return showToast("請先勾選請款案件", "warning");
   const { grandTotal } = getActiveInvoiceData();
+  const ovRaw = $("invTotalOverride") ? $("invTotalOverride").value.trim() : "";
+  const finalAmount = ovRaw !== "" ? num(ovRaw) : grandTotal;
   const invDate = $("invDate").value || todayYMD();
   const title = ($("invDocTitle").value || "請款單").trim();
   try {
@@ -3014,7 +3355,7 @@ async function handleMarkInvoiced(force = false) {
       projectIds: ids,
       invoiceNo: `INV-${invDate.replace(/-/g, "")}`,
       invoiceDate: invDate,
-      amount: grandTotal,
+      amount: finalAmount,
       note: title,
       updateStatusToInvoicing: true,
       force,
@@ -3284,6 +3625,14 @@ function bindEvents() {
   $("docTabInvoice").addEventListener("click", () => switchDocCenterTab("invoice"));
   $("docTabQuote").addEventListener("click", () => switchDocCenterTab("quote"));
 
+  document.querySelectorAll("[data-quote-layout]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.quoteLayoutMode = btn.dataset.quoteLayout;
+      syncQuoteLayoutButtons();
+      renderQuoteA4Sheet();
+    });
+  });
+
   $("quoteTaxExclBtn").addEventListener("click", () => {
     state.quoteTaxIncl = false;
     $("quoteTaxExclBtn").classList.add("active");
@@ -3395,6 +3744,7 @@ function bindEvents() {
   $("invAddRowBtn").addEventListener("click", () => {
     if (!Array.isArray(state.invDraftRows)) syncInvoiceDraftFromSelection();
     state.invDraftRows.push({
+      zone: "",
       name: "臨時追加項目",
       qty: state.invMode === "A" ? 1 : "",
       unit: state.invMode === "A" ? 0 : "",
@@ -3418,7 +3768,7 @@ function bindEvents() {
     if (!row) return;
     state.invDraftDirty = true;
 
-    if (field === "name" || field === "remark") {
+    if (field === "zone" || field === "name" || field === "remark") {
       row[field] = inp.value;
     } else {
       row[field] = inp.value === "" ? "" : Number(inp.value);
@@ -3488,7 +3838,7 @@ function bindEvents() {
   });
 
   $("invClientFilter").addEventListener("change", renderInvoiceChecklist);
-  ["invDocTitle", "invDate", "invCompany"].forEach((id) =>
+  ["invDocTitle", "invDate", "invCompany", "invTotalOverride"].forEach((id) =>
     $(id).addEventListener("input", renderDocumentPreview)
   );
   $("invDefaultRemark").addEventListener("input", () => {
@@ -3505,20 +3855,35 @@ function bindEvents() {
   $("resetCalibBtn").addEventListener("click", () => {
     state.invCalib = { ...DEFAULT_CALIB };
     saveCalib();
+    syncCalibPanelInputs();
     renderInvoiceCanvas();
+    showToast("已重設預設版面與字型", "success", 1600);
   });
-  $("slRowH").addEventListener("input", (e) => {
-    state.invCalib.rowH = Number(e.target.value);
+  $("exportCalibJsonBtn").addEventListener("click", exportCalibJson);
+  $("importCalibJsonInput").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) importCalibJson(f);
+    e.target.value = "";
+  });
+  $("calibControlsPanel").addEventListener("input", (e) => {
+    const el = e.target.closest("[data-calib]");
+    if (!el) return;
+    const k = el.dataset.calib;
+    if (el.type === "checkbox") state.invCalib[k] = el.checked;
+    else if (el.type === "number") state.invCalib[k] = el.value === "" ? DEFAULT_CALIB[k] : Number(el.value);
+    else state.invCalib[k] = el.value;
+    if (k === "textColor") {
+      document.querySelectorAll('[data-calib="textColor"]').forEach((other) => {
+        if (other !== el) other.value = el.value;
+      });
+    }
     saveCalib();
     renderInvoiceCanvas();
   });
-  $("slFontSz").addEventListener("input", (e) => {
-    state.invCalib.fontSz = Number(e.target.value);
-    saveCalib();
-    renderInvoiceCanvas();
-  });
-  $("slTitleSz").addEventListener("input", (e) => {
-    state.invCalib.titleSz = Number(e.target.value);
+  $("calibControlsPanel").addEventListener("change", (e) => {
+    const el = e.target.closest("[data-calib]");
+    if (!el || el.type !== "checkbox") return;
+    state.invCalib[el.dataset.calib] = el.checked;
     saveCalib();
     renderInvoiceCanvas();
   });
