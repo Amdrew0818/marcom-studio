@@ -899,10 +899,10 @@ button:hover > .ico,
   animation: popReveal 0.14s var(--ease);
 }
 .status-popover-fixed {
-  position: fixed;
+  position: fixed !important;
   top: 0;
   left: 0;
-  z-index: 860;
+  z-index: 1200 !important;
   min-width: 148px;
 }
 .item-deadline-btn {

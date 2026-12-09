@@ -1170,7 +1170,16 @@ function openStatusPopoverFixed(anchorEl, pid) {
     return;
   }
   state.openStatusPopId = pid;
-  pop.innerHTML = state.statuses
+  const statusesList = state.statuses.length
+    ? state.statuses
+    : [
+        { 進度名稱: "報價中", 莫蘭迪色票: "#78756E" },
+        { 進度名稱: "進行中", 莫蘭迪色票: "#5B7586" },
+        { 進度名稱: "校稿發包", 莫蘭迪色票: "#82717E" },
+        { 進度名稱: "請款中", 莫蘭迪色票: "#A67746" },
+        { 進度名稱: "已結案", 莫蘭迪色票: "#557360" },
+      ];
+  pop.innerHTML = statusesList
     .map((opt) => {
       const col = getStatusColor(opt["進度名稱"], opt["莫蘭迪色票"]);
       return `
@@ -1181,6 +1190,8 @@ function openStatusPopoverFixed(anchorEl, pid) {
       `;
     })
     .join("");
+  pop.style.position = "fixed";
+  pop.style.zIndex = "1200";
   pop.style.display = "block";
 
   const rect = anchorEl.getBoundingClientRect();
