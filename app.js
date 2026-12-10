@@ -20,7 +20,6 @@ const KEYS = {
   SORT_BY: "marcom_sort_by",
   STUDIO_PROFILE: "marcom_studio_profile_v1",
   QUOTE_TERMS: "marcom_quote_terms",
-  GEMINI_KEY: "marcom_gemini_api_key_v1",
 };
 
 const DEFAULT_STUDIO_PROFILE = {
@@ -130,6 +129,7 @@ const state = {
   items: [],
   statuses: [...FALLBACK_STATUSES],
   lastSyncedAt: "",
+  aiConfig: { enabled: true, hasKey: false },
 
   // 案件總覽：搜尋、多維篩選與智能排序
   subMode: "list", // list | calendar | timeline | kanban | pricing
@@ -608,6 +608,13 @@ async function loadAllData() {
     校稿次數: getItemRev(it),
   }));
   state.statuses = Array.isArray(d.statuses) && d.statuses.length ? d.statuses : [...FALLBACK_STATUSES];
+  if (res.meta && res.meta.aiConfig) {
+    state.aiConfig = {
+      enabled: res.meta.aiConfig.enabled !== false,
+      hasKey: !!res.meta.aiConfig.hasKey,
+    };
+  }
+  renderAiConfigStatus();
   state.lastSyncedAt =
     (res.meta && res.meta.generatedAt && res.meta.generatedAt.slice(11, 16)) ||
     new Date().toTimeString().slice(0, 5);
@@ -4497,11 +4504,36 @@ function bindEvents() {
     localStorage.setItem(KEYS.CAL_COLOR, state.calColor);
     showToast("已更新日曆色標", "success", 1800);
   });
-  if ($("prefGeminiKey")) {
-    $("prefGeminiKey").addEventListener("input", (e) => {
-      const val = e.target.value.trim();
-      if (val) localStorage.setItem(KEYS.GEMINI_KEY, val);
-      else localStorage.removeItem(KEYS.GEMINI_KEY);
+  if ($("prefAiEnabled")) {
+    $("prefAiEnabled").addEventListener("change", async (e) => {
+      const enabled = !!e.target.checked;
+      try {
+        const res = await apiPost("updateAiConfig", { enabled });
+        if (res.aiConfig) state.aiConfig = res.aiConfig;
+        renderAiConfigStatus();
+        showToast(enabled ? "已開啟雲端 Gemini 助理" : "已關閉雲端 Gemini 助理", "success", 1800);
+      } catch (err) {
+        e.target.checked = !enabled;
+        showToast("更新失敗：" + err.message, "error");
+      }
+    });
+  }
+  if ($("saveAiConfigBtn")) {
+    $("saveAiConfigBtn").addEventListener("click", async () => {
+      const apiKey = ($("prefGeminiKey") ? $("prefGeminiKey").value : "").trim();
+      const enabled = $("prefAiEnabled") ? !!$("prefAiEnabled").checked : true;
+      $("saveAiConfigBtn").disabled = true;
+      try {
+        const res = await apiPost("updateAiConfig", { enabled, apiKey });
+        if (res.aiConfig) state.aiConfig = res.aiConfig;
+        if ($("prefGeminiKey")) $("prefGeminiKey").value = "";
+        renderAiConfigStatus();
+        showToast("已安全儲存 AI 設定至 Apps Script 後端", "success");
+      } catch (err) {
+        showToast("儲存失敗：" + err.message, "error");
+      } finally {
+        $("saveAiConfigBtn").disabled = false;
+      }
     });
   }
 
@@ -5002,15 +5034,23 @@ function bindEvents() {
   });
 
   $("saveSettingsBtn").addEventListener("click", async () => {
-    state.apiUrl = $("settingApiUrl").value.trim();
+    state.apiUrl = $("settingApiUrl").value.trim() || DEFAULT_API_URL;
     state.token = $("settingToken").value.trim();
+    $("settingApiUrl").value = state.apiUrl;
+    const stEl = $("connTestStatus");
+    if (stEl) stEl.textContent = "連線測試中...";
+    $("saveSettingsBtn").disabled = true;
     try {
       await loadAllData();
       localStorage.setItem(KEYS.API_URL, state.apiUrl);
       localStorage.setItem(KEYS.TOKEN, state.token);
-      showToast("連線已更新", "success");
+      if (stEl) stEl.textContent = `已儲存至本機 · 連線測試正常 (${state.lastSyncedAt})`;
+      showToast("已儲存並通過連線測試", "success");
     } catch (err) {
+      if (stEl) stEl.textContent = `連線失敗：${err.message}`;
       showToast(err.message, "error");
+    } finally {
+      $("saveSettingsBtn").disabled = false;
     }
   });
   $("logoutBtn").addEventListener("click", () => {
@@ -6074,12 +6114,31 @@ function buildSanitizedAiContext() {
   });
 }
 
+function renderAiConfigStatus() {
+  const dot = $("aiConfigStatusDot");
+  const txt = $("aiConfigStatusText");
+  const chk = $("prefAiEnabled");
+  const cfg = state.aiConfig || { enabled: true, hasKey: false };
+  if (chk) chk.checked = cfg.enabled !== false;
+  if (!dot || !txt) return;
+  if (!cfg.enabled) {
+    dot.style.background = "var(--ink-muted)";
+    txt.textContent = "雲端 AI 助理：已停用（僅使用離線檢索）";
+  } else if (cfg.hasKey) {
+    dot.style.background = "var(--st-done)";
+    txt.textContent = "雲端 AI 助理：已啟用（金鑰已安全託管）";
+  } else {
+    dot.style.background = "var(--st-pending)";
+    txt.textContent = "雲端 AI 助理：已開啟，尚未設定後端金鑰";
+  }
+}
+
 async function callGeminiAssistant(userPrompt) {
-  const key = (localStorage.getItem(KEYS.GEMINI_KEY) || "").trim();
-  if (!key) return null;
+  const cfg = state.aiConfig || { enabled: true, hasKey: false };
+  if (!cfg.enabled || !cfg.hasKey) return null;
 
   const summaryData = buildSanitizedAiContext();
-  const sysPrompt =
+  const systemPrompt =
     "你是「宅在家 × 企劃設計 MARCOM & DESIGN」的商業設計專案幕僚。" +
     "請使用台灣繁體中文回答，語氣精簡俐落、直接條列重點、禁止寒暄與廢話。" +
     "系統日期為 " +
@@ -6088,39 +6147,14 @@ async function callGeminiAssistant(userPrompt) {
     "請根據提供的去識別化案件摘要作答；若命中多筆相似案件，請主動條列並反問確認是哪一筆。" +
     "提及任何案件時，請務必附上其案件編號格式如 [P2026-001]，以便前端渲染點擊開啟。";
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
-  const body = {
-    system_instruction: { parts: [{ text: sysPrompt }] },
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `【目前非敏感案件摘要 JSON】\n${JSON.stringify(summaryData)}\n\n【使用者提問】\n${userPrompt}`,
-          },
-        ],
-      },
-    ],
-    generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
-  };
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    throw new Error(`Gemini API HTTP ${res.status}`);
+  const userText = `【目前非敏感案件摘要 JSON】\n${JSON.stringify(summaryData)}\n\n【使用者提問】\n${userPrompt}`;
+  const res = await apiPost("askGemini", { systemPrompt, userText });
+  if (res && res.status === "disabled") {
+    state.aiConfig.enabled = false;
+    renderAiConfigStatus();
+    return null;
   }
-  const data = await res.json();
-  const reply =
-    data &&
-    data.candidates &&
-    data.candidates[0] &&
-    data.candidates[0].content &&
-    data.candidates[0].content.parts &&
-    data.candidates[0].content.parts.map((p) => p.text || "").join("");
-  return (reply || "").trim() || null;
+  return res && res.reply ? String(res.reply).trim() : null;
 }
 
 function handoffProjectsToInvoice(pids) {
@@ -6405,9 +6439,9 @@ async function handleAssistantQuery(rawText) {
     return;
   }
 
-  // 6. 優先嘗試隱私過濾版 Gemini 2.5 Flash 智慧推理（若已設定免費 API Key）
-  const hasGeminiKey = !!(localStorage.getItem(KEYS.GEMINI_KEY) || "").trim();
-  if (hasGeminiKey) {
+  // 6. 優先透過 Apps Script 後端安全代轉隱私過濾版 Gemini 2.5 Flash 智慧推理
+  const aiReady = state.aiConfig && state.aiConfig.enabled && state.aiConfig.hasKey;
+  if (aiReady) {
     const wrap = $("assistantMessages");
     const loadingRow = document.createElement("div");
     loadingRow.className = "msg-row bot";
@@ -6756,7 +6790,7 @@ async function bootstrap() {
   initSpeechRecognition();
 
   $("prefCalColorSelect").value = state.calColor;
-  if ($("prefGeminiKey")) $("prefGeminiKey").value = localStorage.getItem(KEYS.GEMINI_KEY) || "";
+  renderAiConfigStatus();
   if ($("sortSelect")) $("sortSelect").value = state.sortBy;
   $("loginApiUrl").value = state.apiUrl;
   $("settingApiUrl").value = state.apiUrl;

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261210f" />
+  <link rel="stylesheet" href="styles.css?v=20261210g" />
 </head>
 <body>
 
@@ -157,7 +157,7 @@
         <div class="conn-status">
           <span id="sidebarSyncDot" class="dot-6" style="background:var(--st-done);"></span>
           <span id="sidebarSyncText" class="num">連線中</span>
-          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261210f</span>
+          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261210g</span>
         </div>
         <button id="sidebarImportBtn" class="btn" type="button" style="width:100%;">
           <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
@@ -946,10 +946,25 @@
                   </select>
                 </div>
               </div>
-              <div class="form-group" style="margin-top:12px;margin-bottom:0;padding-top:12px;border-top:1px solid var(--border);">
-                <label for="prefGeminiKey">Google AI Studio 免費 Gemini API Key（選填）</label>
-                <input id="prefGeminiKey" class="input num" type="password" autocomplete="off" placeholder="AIza...（未設定時自動使用內建離線關鍵字查詢）" />
-                <div style="font-size:11px;color:var(--ink-secondary);margin-top:4px;">僅存於本機瀏覽器；呼叫時嚴格過濾電話、信箱、統編、帳號與私人備註。</div>
+              <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                  <div style="display:flex;align-items:center;gap:6px;font-size:12px;">
+                    <span id="aiConfigStatusDot" class="dot-6" style="background:var(--ink-muted);"></span>
+                    <span id="aiConfigStatusText">雲端 AI 助理：待連線確認</span>
+                  </div>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;margin:0;">
+                    <input id="prefAiEnabled" type="checkbox" checked style="accent-color:var(--ink-primary);" />
+                    <span>後台啟用 Gemini 智慧助理</span>
+                  </label>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="prefGeminiKey">遠端設定 Gemini API Key（安全存於 Apps Script 後端）</label>
+                  <div style="display:flex;gap:6px;">
+                    <input id="prefGeminiKey" class="input num" type="password" autocomplete="off" placeholder="輸入新 AIzaSy... 金鑰以寫入後端（留白則不變更）" />
+                    <button id="saveAiConfigBtn" class="btn btn-sm" type="button" style="white-space:nowrap;">儲存至雲端</button>
+                  </div>
+                  <div style="font-size:11px;color:var(--ink-secondary);margin-top:4px;">金鑰僅存放於 Google Apps Script 指令碼屬性，換裝置免重填且絕不暴露於前端。</div>
+                </div>
               </div>
             </div>
 
@@ -1012,11 +1027,12 @@
                 <label for="settingToken">通行密碼</label>
                 <input id="settingToken" class="input" type="password" />
               </div>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
-                <button id="saveSettingsBtn" class="btn btn-primary btn-sm" type="button">儲存連線</button>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;">
+                <button id="saveSettingsBtn" class="btn btn-primary btn-sm" type="button">儲存並測試連線</button>
                 <a class="btn btn-sm" href="https://docs.google.com/spreadsheets/d/1gRkSyuNqZe5rX1_XgvmCPdTHhqw4oKJMMzRd5wg5LA0/edit" target="_blank" rel="noopener">開啟試算表</a>
                 <button id="logoutBtn" class="btn btn-danger btn-sm" type="button">登出清除</button>
               </div>
+              <div id="connTestStatus" style="font-size:11.5px;color:var(--ink-secondary);margin-top:8px;">預設網址已綁定，換新裝置僅需輸入通行碼</div>
             </div>
 
             <div class="grid-frame" style="padding:16px;">
@@ -1683,6 +1699,11 @@
   <div id="statusPopoverFixed" class="status-popover status-popover-fixed" style="display:none;"></div>
   <div id="toastStack" class="toast-stack"></div>
 
-  <script src="app.js?v=20261210f"></script>
+  <script src="app.js?v=20261210g"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    }
+  </script>
 </body>
 </html>
