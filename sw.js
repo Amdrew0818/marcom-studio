@@ -2,14 +2,16 @@
  * 宅在家 × 企劃設計 MARCOM & DESIGN — 輕量級 PWA Service Worker
  * 僅快取靜態應用殼層，所有 Apps Script API 請求一律走網路即時同步。
  */
-const CACHE_NAME = "marcom-shell-v20261210g";
+const CACHE_NAME = "marcom-studio-v20261210h";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./manifest.json",
-  "./icon.svg"
+  "./icon.svg",
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {
