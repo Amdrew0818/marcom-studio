@@ -195,6 +195,7 @@ function svgIcon(name, cls = "ico") {
     "chevron-right": '<polyline points="9 18 15 12 9 6"/>',
     "chevron-up": '<polyline points="18 15 12 9 6 15"/>',
     "chevron-down": '<polyline points="6 9 12 15 18 9"/>',
+    zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
     x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
     pencil: '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
@@ -1076,7 +1077,7 @@ function renderProjectRows(list) {
               <div class="proj-name-line">
                 <span class="proj-name-text">${highlightText(p["案件名稱"], kw)}</span>
                 <button class="urgent-toggle-btn ${isUrgent ? "active" : ""}" type="button" data-toggle-urgent="${esc(pid)}" title="${isUrgent ? "點擊取消急件" : "點擊標記為急件"}">
-                  <span class="dot-6" style="background:currentColor;"></span>
+                  ${svgIcon("zap", "ico")}
                   <span>急件</span>
                 </button>
                 ${overAmt > 0 ? `<span class="over-alert num">超支 +$${Math.round(overAmt).toLocaleString("en-US")}</span>` : ""}
@@ -1991,7 +1992,7 @@ function renderDrawerContent(pid) {
     const cSub = p["公司抬頭"] && p["窗口名稱"] && p["公司抬頭"] !== p["窗口名稱"] ? p["窗口名稱"] : "";
     if (cMain) {
       dSub.style.display = "flex";
-      dSub.innerHTML = `<span style="font-size:12.5px;font-weight:600;color:var(--ink-primary);">${esc(cMain)}</span>${cSub ? `<span style="font-size:12px;color:#71717A;">· ${esc(cSub)}</span>` : ""}`;
+      dSub.innerHTML = `<span style="font-size:14px;font-weight:400;letter-spacing:0.02em;line-height:1.4;color:var(--ink-primary);">${esc(cMain)}</span>${cSub ? `<span style="font-size:12px;color:#71717A;">· ${esc(cSub)}</span>` : ""}`;
     } else {
       dSub.style.display = "none";
       dSub.innerHTML = "";
@@ -2288,7 +2289,7 @@ function renderReportsView() {
               </td>
               <td class="num" style="color:var(--ink-secondary);">${esc(p["接案日期"] || "—")}</td>
               <td style="font-weight:500;cursor:pointer;" data-open-drawer="${esc(p["Project_ID"])}">${esc(p["案件名稱"])}</td>
-              <td><span style="font-weight:600;">${esc(dMain)}</span>${dSub ? `<span style="font-size:12px;color:#71717A;margin-left:5px;">${esc(dSub)}</span>` : ""}</td>
+              <td><span style="font-size:14px;font-weight:400;letter-spacing:0.02em;line-height:1.4;">${esc(dMain)}</span>${dSub ? `<span style="font-size:12px;color:#71717A;margin-left:5px;">${esc(dSub)}</span>` : ""}</td>
               <td><span class="status-tag" style="cursor:default;"><span class="dot-6" style="background:${esc(st["色標"])};"></span>${esc(st["進度名稱"])}</span></td>
               <td><span class="pay-tag ${pay.cls} num"><span class="dot-6" style="background:${pay.dot};"></span>${esc(pay.label)}</span></td>
               <td class="num" style="text-align:right;">${fmtMoney(p["實際對外報價"], true)}</td>

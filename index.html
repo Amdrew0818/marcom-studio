@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261210c" />
+  <link rel="stylesheet" href="styles.css?v=20261210e" />
 </head>
 <body>
 
@@ -157,7 +157,7 @@
         <div class="conn-status">
           <span id="sidebarSyncDot" class="dot-6" style="background:var(--st-done);"></span>
           <span id="sidebarSyncText" class="num">連線中</span>
-          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261210c</span>
+          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261210e</span>
         </div>
         <button id="sidebarImportBtn" class="btn" type="button" style="width:100%;">
           <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
@@ -1120,7 +1120,7 @@
           <h2 id="drawerProjectTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">案件詳情</h2>
           <span id="drawerPayBadge"></span>
           <button id="drawerUrgentBtn" class="urgent-toggle-btn" type="button" title="標記或取消急件">
-            <span class="dot-6" style="background:currentColor;"></span>
+            <svg class="ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span>急件</span>
           </button>
         </div>
@@ -1139,6 +1139,17 @@
     </div>
 
     <div class="drawer-body">
+      <div class="drawer-section" style="margin-bottom:18px;padding-bottom:16px;border-bottom:1px solid var(--border);">
+        <div class="drawer-section-head">
+          <h3>設計細項 <span id="drawerItemsCount" class="num" style="color:var(--ink-secondary);font-weight:400;margin-left:6px;"></span></h3>
+          <button id="drawerAddItemBtn" class="btn btn-sm" type="button">
+            <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>新增細項</span>
+          </button>
+        </div>
+        <div id="drawerItemsContainer"></div>
+      </div>
+
       <div id="drawerCompareStrip" class="compare-strip"></div>
 
       <div class="cal-bar">
@@ -1149,7 +1160,7 @@
         <div id="drawerCalActionWrap" style="display:flex;gap:6px;"></div>
       </div>
 
-      <div class="drawer-section">
+      <div class="drawer-section" style="margin-bottom:0;">
         <div class="drawer-section-head">
           <h3>案件資訊</h3>
           <button id="saveProjectBtn" class="btn btn-primary btn-sm" type="button">儲存修改</button>
@@ -1253,17 +1264,6 @@
             <textarea id="dInvoiceLog" class="textarea" style="min-height:48px;"></textarea>
           </div>
         </form>
-      </div>
-
-      <div class="drawer-section">
-        <div class="drawer-section-head">
-          <h3>設計細項 <span id="drawerItemsCount" class="num" style="color:var(--ink-secondary);font-weight:400;margin-left:6px;"></span></h3>
-          <button id="drawerAddItemBtn" class="btn btn-sm" type="button">
-            <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>新增細項</span>
-          </button>
-        </div>
-        <div id="drawerItemsContainer"></div>
       </div>
     </div>
   </aside>
@@ -1684,6 +1684,6 @@
   <div id="statusPopoverFixed" class="status-popover status-popover-fixed" style="display:none;"></div>
   <div id="toastStack" class="toast-stack"></div>
 
-  <script src="app.js?v=20261210c"></script>
+  <script src="app.js?v=20261210e"></script>
 </body>
 </html>
