@@ -20,6 +20,7 @@ const KEYS = {
   SORT_BY: "marcom_sort_by",
   STUDIO_PROFILE: "marcom_studio_profile_v1",
   QUOTE_TERMS: "marcom_quote_terms",
+  GEMINI_KEY: "marcom_gemini_api_key_v1",
 };
 
 const DEFAULT_STUDIO_PROFILE = {
@@ -42,19 +43,19 @@ function loadStudioProfile() {
 }
 
 const TECH_STATUS_COLORS = {
-  進行中: "#5B7A8C",
-  已結案: "#4D7358",
-  請款中: "#B47B38",
-  報價中: "#71717A",
-  校稿發包: "#7D6B8A",
+  進行中: "#2563EB",
+  已結案: "#16A34A",
+  請款中: "#D97706",
+  報價中: "#64748B",
+  校稿發包: "#7C3AED",
 };
 
 const FALLBACK_STATUSES = [
-  { 進度名稱: "報價中", 莫蘭迪色票: "#71717A", 排序權重: 1, 自動補填結案日: false },
-  { 進度名稱: "進行中", 莫蘭迪色票: "#5B7A8C", 排序權重: 2, 自動補填結案日: false },
-  { 進度名稱: "校稿發包", 莫蘭迪色票: "#7D6B8A", 排序權重: 3, 自動補填結案日: false },
-  { 進度名稱: "請款中", 莫蘭迪色票: "#B47B38", 排序權重: 4, 自動補填結案日: false },
-  { 進度名稱: "已結案", 莫蘭迪色票: "#4D7358", 排序權重: 5, 自動補填結案日: true },
+  { 進度名稱: "報價中", 莫蘭迪色票: "#64748B", 排序權重: 1, 自動補填結案日: false },
+  { 進度名稱: "進行中", 莫蘭迪色票: "#2563EB", 排序權重: 2, 自動補填結案日: false },
+  { 進度名稱: "校稿發包", 莫蘭迪色票: "#7C3AED", 排序權重: 3, 自動補填結案日: false },
+  { 進度名稱: "請款中", 莫蘭迪色票: "#D97706", 排序權重: 4, 自動補填結案日: false },
+  { 進度名稱: "已結案", 莫蘭迪色票: "#16A34A", 排序權重: 5, 自動補填結案日: true },
 ];
 
 const DEFAULT_CALIB = {
@@ -498,15 +499,25 @@ function computePayInfo(p) {
   const isInvSt = p["案件進度"] === "請款中";
 
   if ((quote > 0 && paid >= quote) || (quote === 0 && paid > 0)) {
-    return { status: "已收款結清", cls: "settled", dot: "#4D7358", label: "已入帳", balance: 0, isSettled: true };
+    return { status: "已收款結清", cls: "settled", dot: "#16A34A", label: "已入帳", balance: 0, isSettled: true };
   }
   if (paid > 0 && paid < quote) {
-    return { status: "部分收款", cls: "partial", dot: "#B47B38", label: `待收款 ${fmtPlain(balance)}`, balance, isSettled: false };
+    return { status: "部分收款", cls: "partial", dot: "#D97706", label: `待收款 ${fmtPlain(balance)}`, balance, isSettled: false };
   }
   if (hasInv || isInvSt) {
-    return { status: "待收款", cls: "pending", dot: "#B47B38", label: balance > 0 ? `待收款 ${fmtPlain(balance)}` : "待收款", balance, isSettled: false };
+    return { status: "待收款", cls: "pending", dot: "#D97706", label: balance > 0 ? `待收款 ${fmtPlain(balance)}` : "待收款", balance, isSettled: false };
   }
   return { status: "未請款", cls: "unbilled", dot: "#71717A", label: "未請款", balance, isSettled: false };
+}
+
+function setSyncStatus(mode, text) {
+  const txt = $("sidebarSyncText");
+  const dot = $("sidebarSyncDot");
+  if (txt) txt.textContent = text || (mode === "syncing" ? "雲端同步中..." : mode === "error" ? "同步失敗" : `已同步 ${state.lastSyncedAt || ""}`);
+  if (dot) {
+    dot.style.background =
+      mode === "syncing" ? "#D97706" : mode === "error" ? "#DC2626" : "var(--st-done)";
+  }
 }
 
 function showToast(msg, type = "info", ms = 2600) {
@@ -960,15 +971,17 @@ function renderGroupedItemsHtml(projectId, showActions = false, kw = "") {
           const itemRev = getItemRev(it);
           return `
             <div class="item-line ${it["是否完成"] ? "done" : ""}">
-              <input class="item-check" type="checkbox" data-toggle-item="${esc(it["Item_ID"])}" ${it["是否完成"] ? "checked" : ""} />
-              <div class="item-body">
-                <span class="item-title">${highlightText(it["細項名稱"], kw)}</span>
-                ${cleanNote ? `<span class="item-note">${highlightText(cleanNote, kw)}</span>` : ""}
-                ${
-                  it["完稿圖檔雲端連結"]
-                    ? `<a href="${esc(it["完稿圖檔雲端連結"])}" target="_blank" rel="noopener" style="margin-left:8px;font-size:11.5px;">完稿</a>`
-                    : ""
-                }
+              <div class="item-line-top">
+                <input class="item-check" type="checkbox" data-toggle-item="${esc(it["Item_ID"])}" ${it["是否完成"] ? "checked" : ""} />
+                <div class="item-body">
+                  <span class="item-title">${highlightText(it["細項名稱"], kw)}</span>
+                  ${cleanNote ? `<span class="item-note">${highlightText(cleanNote, kw)}</span>` : ""}
+                  ${
+                    it["完稿圖檔雲端連結"]
+                      ? `<a href="${esc(it["完稿圖檔雲端連結"])}" target="_blank" rel="noopener" style="margin-left:8px;font-size:11.5px;">完稿</a>`
+                      : ""
+                  }
+                </div>
               </div>
               <div class="item-right">
                 <span class="item-cost num">${cost !== "" ? fmtMoney(cost) : "—"}</span>
@@ -1046,8 +1059,12 @@ function renderProjectRows(list) {
       const hasPrintByUs = !!(p["我方印刷"] || num(p["印刷金額"]) > 0 || p["印刷日"]);
       const printCostVal = num(p["印刷金額"]);
       const printDateVal = normalizeYmd(p["印刷日"]);
-      const stBg = hexToRgba(st["色標"], 0.12);
-      const stBd = hexToRgba(st["色標"], 0.35);
+      const stBg = hexToRgba(st["色標"], 0.14);
+      const stBd = hexToRgba(st["色標"], 0.42);
+      const compName = (p["公司抬頭"] || "").trim();
+      const contactName = (p["窗口名稱"] || "").trim();
+      const primaryClient = compName || contactName || "—";
+      const secondaryClient = compName && contactName && compName !== contactName ? contactName : "";
       return `
         <div class="proj-row-block ${expanded ? "expanded" : ""} ${pay.isSettled ? "settled" : ""} ${isUrgent ? "is-urgent" : ""}">
           <div class="proj-row-main">
@@ -1077,9 +1094,9 @@ function renderProjectRows(list) {
               </div>
             </div>
 
-            <div style="min-width:0;font-size:12.5px;">
-              <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${highlightText(p["窗口名稱"] || "—", kw)}</div>
-              <div style="font-size:11.5px;color:var(--ink-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${highlightText(p["公司抬頭"] || "", kw)}</div>
+            <div style="min-width:0;">
+              <div class="client-primary">${highlightText(primaryClient, kw)}</div>
+              ${secondaryClient ? `<div class="client-secondary">${highlightText(secondaryClient, kw)}</div>` : ""}
             </div>
 
             <div class="status-wrap">
@@ -1879,16 +1896,19 @@ function startInlineMoneyEdit(cellEl) {
     renderSidebarFilters();
     renderProjectsView();
 
+    setSyncStatus("syncing", "雲端同步中...");
     try {
       const payload = { Project_ID: pid };
       payload[field] = nextVal;
       const res = await apiPost("updateProject", payload);
       const idx = state.projects.findIndex((p) => p["Project_ID"] === pid);
       if (idx !== -1 && res.data) state.projects[idx] = res.data;
+      state.lastSyncedAt = new Date().toTimeString().slice(0, 5);
+      setSyncStatus("synced", `已同步 ${state.lastSyncedAt}`);
       renderAll();
-      showToast("金額已更新", "success", 1800);
     } catch (err) {
       proj[field] = origVal;
+      setSyncStatus("error", "同步失敗");
       renderAll();
       showToast("更新失敗：" + err.message, "error");
     }
@@ -1964,6 +1984,18 @@ function renderDrawerContent(pid) {
   $("drawerPayBadge").innerHTML = `<span class="dot-6" style="background:${pay.dot};"></span><span>${esc(pay.label)}</span>`;
   if ($("drawerUrgentBtn")) {
     $("drawerUrgentBtn").classList.toggle("active", isProjectUrgent(p));
+  }
+  const dSub = $("drawerClientSubtitle");
+  if (dSub) {
+    const cMain = (p["公司抬頭"] || p["窗口名稱"] || "").trim();
+    const cSub = p["公司抬頭"] && p["窗口名稱"] && p["公司抬頭"] !== p["窗口名稱"] ? p["窗口名稱"] : "";
+    if (cMain) {
+      dSub.style.display = "flex";
+      dSub.innerHTML = `<span style="font-size:12.5px;font-weight:600;color:var(--ink-primary);">${esc(cMain)}</span>${cSub ? `<span style="font-size:12px;color:#71717A;">· ${esc(cSub)}</span>` : ""}`;
+    } else {
+      dSub.style.display = "none";
+      dSub.innerHTML = "";
+    }
   }
 
   $("dName").value = p["案件名稱"] || "";
@@ -2247,6 +2279,8 @@ function renderReportsView() {
           const pay = computePayInfo(p);
           const st = getStatusObj(p["案件進度"]);
           const checked = state.reportCheckedIds.has(p["Project_ID"]);
+          const dMain = p["公司抬頭"] || p["窗口名稱"] || "—";
+          const dSub = p["公司抬頭"] && p["窗口名稱"] && p["公司抬頭"] !== p["窗口名稱"] ? p["窗口名稱"] : "";
           return `
             <tr>
               <td class="no-print">
@@ -2254,7 +2288,7 @@ function renderReportsView() {
               </td>
               <td class="num" style="color:var(--ink-secondary);">${esc(p["接案日期"] || "—")}</td>
               <td style="font-weight:500;cursor:pointer;" data-open-drawer="${esc(p["Project_ID"])}">${esc(p["案件名稱"])}</td>
-              <td>${esc([p["窗口名稱"], p["公司抬頭"]].filter(Boolean).join(" / ") || "—")}</td>
+              <td><span style="font-weight:600;">${esc(dMain)}</span>${dSub ? `<span style="font-size:12px;color:#71717A;margin-left:5px;">${esc(dSub)}</span>` : ""}</td>
               <td><span class="status-tag" style="cursor:default;"><span class="dot-6" style="background:${esc(st["色標"])};"></span>${esc(st["進度名稱"])}</span></td>
               <td><span class="pay-tag ${pay.cls} num"><span class="dot-6" style="background:${pay.dot};"></span>${esc(pay.label)}</span></td>
               <td class="num" style="text-align:right;">${fmtMoney(p["實際對外報價"], true)}</td>
@@ -3760,13 +3794,17 @@ async function handlePickStatus(pid, nextStatus) {
   const prev = state.projects[idx]["案件進度"];
   state.projects[idx]["案件進度"] = nextStatus;
   renderAll();
+  setSyncStatus("syncing", "雲端同步中...");
   try {
     const res = await apiPost("updateProject", { Project_ID: pid, 案件進度: nextStatus });
     if (res.data) state.projects[idx] = res.data;
+    state.lastSyncedAt = new Date().toTimeString().slice(0, 5);
+    setSyncStatus("synced", `已同步 ${state.lastSyncedAt}`);
     renderAll();
-    showToast(res.autoFilledCloseDate ? "已結案並補填今日" : `進度改為 ${nextStatus}`, "success", 2000);
+    if (res.autoFilledCloseDate) showToast("已結案並補填今日", "success", 2000);
   } catch (err) {
     state.projects[idx]["案件進度"] = prev;
+    setSyncStatus("error", "同步失敗");
     renderAll();
     showToast(err.message, "error");
   }
@@ -3778,13 +3816,16 @@ async function handleInlineDateSave(pid, ymd) {
   const prev = state.projects[idx]["預計死線"];
   state.projects[idx]["預計死線"] = ymd;
   renderProjectsView();
+  setSyncStatus("syncing", "雲端同步中...");
   try {
     const res = await apiPost("updateProject", { Project_ID: pid, 預計死線: ymd });
     if (res.data) state.projects[idx] = res.data;
+    state.lastSyncedAt = new Date().toTimeString().slice(0, 5);
+    setSyncStatus("synced", `已同步 ${state.lastSyncedAt}`);
     renderAll();
-    showToast(ymd ? `交期設為 ${ymd}` : "已清除交期", "success", 1800);
   } catch (err) {
     state.projects[idx]["預計死線"] = prev;
+    setSyncStatus("error", "同步失敗");
     renderProjectsView();
     showToast(err.message, "error");
   }
@@ -3993,49 +4034,73 @@ async function handleCreateProject(e) {
 
 async function handleSaveProjectDrawer() {
   if (!state.activeProjectId) return;
-  const curProj = state.projects.find((p) => p["Project_ID"] === state.activeProjectId);
-  const curUrg = isProjectUrgent(curProj);
+  const pid = state.activeProjectId;
+  const idx = state.projects.findIndex((p) => p["Project_ID"] === pid);
+  if (idx === -1) return;
+
+  const prevSnapshot = { ...state.projects[idx] };
+  const curUrg = isProjectUrgent(prevSnapshot);
   const mergedNotes = mergeProjectUrgentTag($("dNotes").value, curUrg);
-  $("saveProjectBtn").disabled = true;
+  const printByUs = !!($("dPrintByUs") && $("dPrintByUs").checked);
+  const payload = {
+    Project_ID: pid,
+    案件名稱: $("dName").value.trim(),
+    窗口名稱: $("dContact").value.trim(),
+    公司抬頭: $("dCompany").value.trim(),
+    案件進度: $("dStatus").value,
+    細項估價加總: $("dEstSum").value,
+    實際對外報價: $("dQuote").value,
+    已收款項: $("dPaid").value,
+    實支成本: $("dActualCost").value,
+    接案日期: $("dStartDate").value,
+    預計死線: $("dDeadline").value,
+    結案日期: $("dCloseDate").value,
+    專案雲端資料夾連結: $("dDriveUrl").value.trim(),
+    我方印刷: printByUs,
+    印刷金額: printByUs ? $("dPrintCost").value : 0,
+    印刷日: printByUs ? $("dPrintDate").value : "",
+    印刷規格備註: printByUs ? $("dPrintSpec").value : "",
+    客戶討論備註: mergedNotes,
+    請款單紀錄: $("dInvoiceLog").value,
+    急件: curUrg,
+  };
+
+  // 0 延遲樂觀更新：立即更新本地與重繪畫面
+  state.projects[idx] = {
+    ...prevSnapshot,
+    ...payload,
+    接案日期: normalizeYmd(payload["接案日期"]) || payload["接案日期"],
+    預計死線: normalizeYmd(payload["預計死線"]) || payload["預計死線"],
+    結案日期: normalizeYmd(payload["結案日期"]) || payload["結案日期"],
+    印刷日: normalizeYmd(payload["印刷日"]) || payload["印刷日"],
+  };
+  renderAll();
+  if (state.activeProjectId === pid) renderDrawerContent(pid);
+  setSyncStatus("syncing", "雲端同步中...");
+  showToast("已儲存", "success", 1200);
+
   try {
-    const res = await apiPost("updateProject", {
-      Project_ID: state.activeProjectId,
-      案件名稱: $("dName").value.trim(),
-      窗口名稱: $("dContact").value.trim(),
-      公司抬頭: $("dCompany").value.trim(),
-      案件進度: $("dStatus").value,
-      細項估價加總: $("dEstSum").value,
-      實際對外報價: $("dQuote").value,
-      已收款項: $("dPaid").value,
-      實支成本: $("dActualCost").value,
-      接案日期: $("dStartDate").value,
-      預計死線: $("dDeadline").value,
-      結案日期: $("dCloseDate").value,
-      專案雲端資料夾連結: $("dDriveUrl").value.trim(),
-      我方印刷: !!($("dPrintByUs") && $("dPrintByUs").checked),
-      印刷金額: $("dPrintByUs") && $("dPrintByUs").checked ? $("dPrintCost").value : 0,
-      印刷日: $("dPrintByUs") && $("dPrintByUs").checked ? $("dPrintDate").value : "",
-      印刷規格備註: $("dPrintByUs") && $("dPrintByUs").checked ? $("dPrintSpec").value : "",
-      客戶討論備註: mergedNotes,
-      請款單紀錄: $("dInvoiceLog").value,
-      急件: curUrg,
-    });
-    const idx = state.projects.findIndex((p) => p["Project_ID"] === state.activeProjectId);
-    if (idx !== -1 && res.data) {
-      state.projects[idx] = {
+    const res = await apiPost("updateProject", payload);
+    const curIdx = state.projects.findIndex((p) => p["Project_ID"] === pid);
+    if (curIdx !== -1 && res.data) {
+      state.projects[curIdx] = {
         ...res.data,
         印刷日: normalizeYmd(res.data["印刷日"]) || res.data["印刷日"] || "",
         我方印刷: !!(res.data["我方印刷"] === true || String(res.data["我方印刷"] || "").toUpperCase() === "TRUE"),
         急件: isProjectUrgent(res.data) || curUrg,
       };
     }
+    state.lastSyncedAt = new Date().toTimeString().slice(0, 5);
+    setSyncStatus("synced", `已同步 ${state.lastSyncedAt}`);
     renderAll();
-    renderDrawerContent(state.activeProjectId);
-    showToast("已儲存修改", "success");
+    if (state.activeProjectId === pid) renderDrawerContent(pid);
   } catch (err) {
-    showToast(err.message, "error");
-  } finally {
-    $("saveProjectBtn").disabled = false;
+    const curIdx = state.projects.findIndex((p) => p["Project_ID"] === pid);
+    if (curIdx !== -1) state.projects[curIdx] = prevSnapshot;
+    setSyncStatus("error", "同步失敗");
+    renderAll();
+    if (state.activeProjectId === pid) renderDrawerContent(pid);
+    showToast("雲端寫入失敗，已還原：" + err.message, "error");
   }
 }
 
@@ -4429,6 +4494,13 @@ function bindEvents() {
     localStorage.setItem(KEYS.CAL_COLOR, state.calColor);
     showToast("已更新日曆色標", "success", 1800);
   });
+  if ($("prefGeminiKey")) {
+    $("prefGeminiKey").addEventListener("input", (e) => {
+      const val = e.target.value.trim();
+      if (val) localStorage.setItem(KEYS.GEMINI_KEY, val);
+      else localStorage.removeItem(KEYS.GEMINI_KEY);
+    });
+  }
 
   $("refreshBtn").addEventListener("click", async () => {
     try {
@@ -5952,13 +6024,100 @@ function appendUserBubble(text) {
   wrap.scrollTop = wrap.scrollHeight;
 }
 
+function formatAssistantTextHtml(text) {
+  const escaped = esc(text);
+  // 自動將 [P2026-001] 或 P2026-001 轉成可點擊開啟抽屜的按鈕
+  return escaped.replace(/\[?(P\d{4}-\d{3,})\]?/g, (_, pid) => {
+    return `<button class="ai-proj-chip" type="button" data-open-drawer="${pid}">${pid}</button>`;
+  });
+}
+
 function appendBotBubble(text, extraHtml = "") {
   const wrap = $("assistantMessages");
   const row = document.createElement("div");
   row.className = "msg-row bot";
-  row.innerHTML = `<div class="msg-bubble">${esc(text)}${extraHtml}</div>`;
+  row.innerHTML = `<div class="msg-bubble">${formatAssistantTextHtml(text)}${extraHtml}</div>`;
   wrap.appendChild(row);
   wrap.scrollTop = wrap.scrollHeight;
+}
+
+// 嚴格隱私去識別化：絕不傳送電話、Email、地址、統編、匯款帳號或私人討論備註
+function buildSanitizedAiContext() {
+  return state.projects.map((p) => {
+    const pid = p["Project_ID"];
+    const pay = computePayInfo(p);
+    const pItems = getProjectItems(pid).map((it) => ({
+      分區: it["所屬分區"] || "",
+      品項名稱: it["細項名稱"] || "",
+      數量: it["數量"] !== "" ? Number(it["數量"]) : "",
+      單價: it["單價"] !== "" ? Number(it["單價"]) : "",
+      交檔完成: !!it["已給檔"],
+      印刷完成: !!it["已印刷"],
+    }));
+    return {
+      案件編號: pid,
+      案件名稱: p["案件名稱"] || "",
+      公司抬頭: p["公司抬頭"] || "",
+      案件進度: p["案件進度"] || "",
+      交期: p["預計死線"] || "",
+      是否急件: isProjectUrgent(p),
+      實際對外報價: num(p["實際對外報價"]),
+      已收款項: num(p["已收款項"]),
+      未收餘額: pay.balance,
+      印刷金額: p["我方印刷"] || num(p["印刷金額"]) > 0 ? num(p["印刷金額"]) : 0,
+      印刷日: p["印刷日"] || "",
+      設計細項: pItems,
+    };
+  });
+}
+
+async function callGeminiAssistant(userPrompt) {
+  const key = (localStorage.getItem(KEYS.GEMINI_KEY) || "").trim();
+  if (!key) return null;
+
+  const summaryData = buildSanitizedAiContext();
+  const sysPrompt =
+    "你是「宅在家 × 企劃設計 MARCOM & DESIGN」的商業設計專案幕僚。" +
+    "請使用台灣繁體中文回答，語氣精簡俐落、直接條列重點、禁止寒暄與廢話。" +
+    "系統日期為 " +
+    todayYMD() +
+    "。當使用者輸入模糊關鍵字（如案件簡稱、品項、金額、未收款或這週要交什麼）時，" +
+    "請根據提供的去識別化案件摘要作答；若命中多筆相似案件，請主動條列並反問確認是哪一筆。" +
+    "提及任何案件時，請務必附上其案件編號格式如 [P2026-001]，以便前端渲染點擊開啟。";
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+  const body = {
+    system_instruction: { parts: [{ text: sysPrompt }] },
+    contents: [
+      {
+        role: "user",
+        parts: [
+          {
+            text: `【目前非敏感案件摘要 JSON】\n${JSON.stringify(summaryData)}\n\n【使用者提問】\n${userPrompt}`,
+          },
+        ],
+      },
+    ],
+    generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
+  };
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`Gemini API HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  const reply =
+    data &&
+    data.candidates &&
+    data.candidates[0] &&
+    data.candidates[0].content &&
+    data.candidates[0].content.parts &&
+    data.candidates[0].content.parts.map((p) => p.text || "").join("");
+  return (reply || "").trim() || null;
 }
 
 function handoffProjectsToInvoice(pids) {
@@ -6008,7 +6167,7 @@ function sendAssistantInput() {
   handleAssistantQuery(text);
 }
 
-function handleAssistantQuery(rawText) {
+async function handleAssistantQuery(rawText) {
   const text = String(rawText || "").trim();
   if (!text) return;
   appendUserBubble(text);
@@ -6243,7 +6402,29 @@ function handleAssistantQuery(rawText) {
     return;
   }
 
-  // 6. 泛用關鍵字智慧檢索（直接搜客戶、案名或品項）
+  // 6. 優先嘗試隱私過濾版 Gemini 2.5 Flash 智慧推理（若已設定免費 API Key）
+  const hasGeminiKey = !!(localStorage.getItem(KEYS.GEMINI_KEY) || "").trim();
+  if (hasGeminiKey) {
+    const wrap = $("assistantMessages");
+    const loadingRow = document.createElement("div");
+    loadingRow.className = "msg-row bot";
+    loadingRow.innerHTML = `<div class="msg-bubble" style="color:var(--ink-secondary);">Gemini 思考中...</div>`;
+    wrap.appendChild(loadingRow);
+    wrap.scrollTop = wrap.scrollHeight;
+    try {
+      const reply = await callGeminiAssistant(text);
+      loadingRow.remove();
+      if (reply) {
+        appendBotBubble(reply);
+        return;
+      }
+    } catch (err) {
+      loadingRow.remove();
+      appendBotBubble(`（Gemini 暫時無法連線：${err.message}，自動切換為本機離線檢索）`);
+    }
+  }
+
+  // 7. 本機離線泛用關鍵字智慧檢索（直接搜客戶、案名或品項）
   const low = text.toLowerCase();
   const matchedProjs = state.projects.filter((p) =>
     `${p["案件名稱"]} ${p["窗口名稱"]} ${p["公司抬頭"]} ${p["客戶討論備註"]}`.toLowerCase().includes(low)
@@ -6572,6 +6753,7 @@ async function bootstrap() {
   initSpeechRecognition();
 
   $("prefCalColorSelect").value = state.calColor;
+  if ($("prefGeminiKey")) $("prefGeminiKey").value = localStorage.getItem(KEYS.GEMINI_KEY) || "";
   if ($("sortSelect")) $("sortSelect").value = state.sortBy;
   $("loginApiUrl").value = state.apiUrl;
   $("settingApiUrl").value = state.apiUrl;

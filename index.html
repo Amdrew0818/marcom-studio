@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261210a" />
+  <link rel="stylesheet" href="styles.css?v=20261210c" />
 </head>
 <body>
 
@@ -155,9 +155,9 @@
 
       <div class="sidebar-footer">
         <div class="conn-status">
-          <span class="dot-6" style="background:var(--st-done);"></span>
+          <span id="sidebarSyncDot" class="dot-6" style="background:var(--st-done);"></span>
           <span id="sidebarSyncText" class="num">連線中</span>
-          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261210a</span>
+          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261210c</span>
         </div>
         <button id="sidebarImportBtn" class="btn" type="button" style="width:100%;">
           <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
@@ -946,6 +946,11 @@
                   </select>
                 </div>
               </div>
+              <div class="form-group" style="margin-top:12px;margin-bottom:0;padding-top:12px;border-top:1px solid var(--border);">
+                <label for="prefGeminiKey">Google AI Studio 免費 Gemini API Key（選填）</label>
+                <input id="prefGeminiKey" class="input num" type="password" autocomplete="off" placeholder="AIza...（未設定時自動使用內建離線關鍵字查詢）" />
+                <div style="font-size:11px;color:var(--ink-secondary);margin-top:4px;">僅存於本機瀏覽器；呼叫時嚴格過濾電話、信箱、統編、帳號與私人備註。</div>
+              </div>
             </div>
 
             <div class="grid-frame" style="padding:16px;">
@@ -1110,13 +1115,16 @@
   <aside id="projectDrawer" class="drawer" aria-hidden="true">
     <div class="sheet-handle"></div>
     <div class="drawer-header">
-      <div style="min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <h2 id="drawerProjectTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">案件詳情</h2>
-        <span id="drawerPayBadge"></span>
-        <button id="drawerUrgentBtn" class="urgent-toggle-btn" type="button" title="標記或取消急件">
-          <span class="dot-6" style="background:currentColor;"></span>
-          <span>急件</span>
-        </button>
+      <div style="min-width:0;display:flex;flex-direction:column;gap:3px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h2 id="drawerProjectTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">案件詳情</h2>
+          <span id="drawerPayBadge"></span>
+          <button id="drawerUrgentBtn" class="urgent-toggle-btn" type="button" title="標記或取消急件">
+            <span class="dot-6" style="background:currentColor;"></span>
+            <span>急件</span>
+          </button>
+        </div>
+        <div id="drawerClientSubtitle" style="display:none;align-items:center;gap:6px;flex-wrap:wrap;"></div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <button id="drawerCloneProjectBtn" class="btn btn-sm" type="button">
@@ -1676,6 +1684,6 @@
   <div id="statusPopoverFixed" class="status-popover status-popover-fixed" style="display:none;"></div>
   <div id="toastStack" class="toast-stack"></div>
 
-  <script src="app.js?v=20261210a"></script>
+  <script src="app.js?v=20261210c"></script>
 </body>
 </html>
