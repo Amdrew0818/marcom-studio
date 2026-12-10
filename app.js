@@ -1076,9 +1076,8 @@ function renderProjectRows(list) {
             <div class="proj-name-cell" data-open-drawer="${esc(pid)}">
               <div class="proj-name-line">
                 <span class="proj-name-text">${highlightText(p["案件名稱"], kw)}</span>
-                <button class="urgent-toggle-btn ${isUrgent ? "active" : ""}" type="button" data-toggle-urgent="${esc(pid)}" title="${isUrgent ? "點擊取消急件" : "點擊標記為急件"}">
-                  ${svgIcon("zap", "ico")}
-                  <span>急件</span>
+                <button class="urgent-toggle-btn ${isUrgent ? "active" : ""}" type="button" data-toggle-urgent="${esc(pid)}" title="${isUrgent ? "點擊切回普件" : "點擊切換為急件"}">
+                  ${isUrgent ? `${svgIcon("zap", "ico")}<span>急件</span>` : `<span>普件</span>`}
                 </button>
                 ${overAmt > 0 ? `<span class="over-alert num">超支 +$${Math.round(overAmt).toLocaleString("en-US")}</span>` : ""}
               </div>
@@ -1984,7 +1983,10 @@ function renderDrawerContent(pid) {
   $("drawerPayBadge").className = `pay-tag ${pay.cls} num`;
   $("drawerPayBadge").innerHTML = `<span class="dot-6" style="background:${pay.dot};"></span><span>${esc(pay.label)}</span>`;
   if ($("drawerUrgentBtn")) {
-    $("drawerUrgentBtn").classList.toggle("active", isProjectUrgent(p));
+    const urgActive = isProjectUrgent(p);
+    $("drawerUrgentBtn").classList.toggle("active", urgActive);
+    $("drawerUrgentBtn").innerHTML = urgActive ? `${svgIcon("zap", "ico")}<span>急件</span>` : `<span>普件</span>`;
+    $("drawerUrgentBtn").title = urgActive ? "點擊切回普件" : "點擊切換為急件";
   }
   const dSub = $("drawerClientSubtitle");
   if (dSub) {
