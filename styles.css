@@ -21,13 +21,13 @@
   --btn-primary-fg: #ffffff;
 
   /* 莫蘭迪大地狀態色票（對比度 >= 4.5:1） */
-  --st-progress: #5b7586;   /* 進行中：霧藍灰 */
-  --st-done: #557360;       /* 已結案／已入帳：鼠尾草苔綠 */
-  --st-pending: #a67746;    /* 請款中／待收款：暖陶赭（柔底） */
+  --st-progress: #5b7a8c;   /* 進行中：霧藍 */
+  --st-done: #4d7358;       /* 已結案／已入帳：苔綠 */
+  --st-pending: #b47b38;    /* 請款中／待收款：琥珀 */
   --st-pending-solid: #8f6236; /* 暖陶赭實心白字用（對比度 >= 4.5:1） */
-  --st-alert: #a84c4c;      /* 急件／逾期／超支警示：磚紅 */
-  --st-quote: #78756e;      /* 報價中：岩灰 */
-  --st-review: #82717e;     /* 校稿發包：煙燻陶紫 */
+  --st-alert: #a84a4a;      /* 急件／逾期／超支警示：磚紅 */
+  --st-quote: #71717a;      /* 報價中：岩灰 */
+  --st-review: #7d6b8a;     /* 校稿發包：煙紫 */
 
   --hl-bg: rgba(91, 117, 134, 0.18);
   --hl-fg: #1e1d1b;
@@ -757,12 +757,6 @@ button:hover > .ico,
 .proj-row-block.is-urgent {
   border-left: 3px solid var(--st-alert);
 }
-.proj-row-block.is-urgent > .proj-row-main {
-  background: rgba(168, 76, 76, 0.05);
-}
-[data-theme="dark"] .proj-row-block.is-urgent > .proj-row-main {
-  background: rgba(192, 96, 96, 0.09);
-}
 .urgent-toggle-btn {
   display: inline-flex;
   align-items: center;
@@ -783,13 +777,27 @@ button:hover > .ico,
 }
 .urgent-toggle-btn.active {
   border-color: var(--st-alert);
-  background: rgba(168, 76, 76, 0.12);
+  background: transparent;
   color: var(--st-alert);
   font-weight: 500;
 }
-[data-theme="dark"] .urgent-toggle-btn.active {
-  background: rgba(192, 96, 96, 0.22);
-  color: #f2efe9;
+.print-badge-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--ink-secondary);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.drawer-print-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--bg-subtle);
 }
 
 .proj-row-main {
@@ -886,7 +894,23 @@ button:hover > .ico,
   position: relative;
   display: inline-block;
 }
-.status-tag,
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--st-bd, var(--border));
+  background: var(--st-bg, var(--bg-surface));
+  color: var(--st-col, var(--ink-primary));
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.status-tag:hover {
+  filter: brightness(0.96);
+}
 .pay-tag {
   display: inline-flex;
   align-items: center;
@@ -900,13 +924,17 @@ button:hover > .ico,
   font-weight: 400;
   white-space: nowrap;
 }
-.status-tag {
-  cursor: pointer;
+.pay-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
 }
-.status-tag:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-hover);
-}
+.pay-text.unbilled { color: #71717a; }
+.pay-text.pending, .pay-text.partial { color: #b47b38; }
+.pay-text.settled { color: #4d7358; }
 .pay-tag.unbilled {
   color: var(--ink-secondary);
 }
@@ -939,7 +967,7 @@ button:hover > .ico,
   position: fixed !important;
   top: 0;
   left: 0;
-  z-index: 1200 !important;
+  z-index: 9999 !important;
   min-width: 148px;
 }
 .item-deadline-btn {
@@ -1428,7 +1456,7 @@ button:hover > .ico,
 }
 .mini-cal {
   position: fixed;
-  z-index: 800;
+  z-index: 9999 !important;
   width: 266px;
   background: #1c1b19;
   color: #f2efe9;

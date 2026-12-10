@@ -42,19 +42,19 @@ function loadStudioProfile() {
 }
 
 const TECH_STATUS_COLORS = {
-  進行中: "#5B7586",
-  已結案: "#557360",
-  請款中: "#A67746",
-  報價中: "#78756E",
-  校稿發包: "#82717E",
+  進行中: "#5B7A8C",
+  已結案: "#4D7358",
+  請款中: "#B47B38",
+  報價中: "#71717A",
+  校稿發包: "#7D6B8A",
 };
 
 const FALLBACK_STATUSES = [
-  { 進度名稱: "報價中", 莫蘭迪色票: "#78756E", 排序權重: 1, 自動補填結案日: false },
-  { 進度名稱: "進行中", 莫蘭迪色票: "#5B7586", 排序權重: 2, 自動補填結案日: false },
-  { 進度名稱: "校稿發包", 莫蘭迪色票: "#82717E", 排序權重: 3, 自動補填結案日: false },
-  { 進度名稱: "請款中", 莫蘭迪色票: "#A67746", 排序權重: 4, 自動補填結案日: false },
-  { 進度名稱: "已結案", 莫蘭迪色票: "#557360", 排序權重: 5, 自動補填結案日: true },
+  { 進度名稱: "報價中", 莫蘭迪色票: "#71717A", 排序權重: 1, 自動補填結案日: false },
+  { 進度名稱: "進行中", 莫蘭迪色票: "#5B7A8C", 排序權重: 2, 自動補填結案日: false },
+  { 進度名稱: "校稿發包", 莫蘭迪色票: "#7D6B8A", 排序權重: 3, 自動補填結案日: false },
+  { 進度名稱: "請款中", 莫蘭迪色票: "#B47B38", 排序權重: 4, 自動補填結案日: false },
+  { 進度名稱: "已結案", 莫蘭迪色票: "#4D7358", 排序權重: 5, 自動補填結案日: true },
 ];
 
 const DEFAULT_CALIB = {
@@ -479,7 +479,9 @@ function getProjectItems(pid) {
 function getProjectActualCost(p) {
   if (!p) return 0;
   const itemSum = getProjectItems(p["Project_ID"]).reduce((a, it) => a + num(it["實支成本"]), 0);
-  return itemSum > 0 ? itemSum : num(p["實支成本"]);
+  const baseActual = itemSum > 0 ? itemSum : num(p["實支成本"]);
+  const printCost = p["我方印刷"] || num(p["印刷金額"]) > 0 ? num(p["印刷金額"]) : 0;
+  return baseActual + printCost;
 }
 
 function getProjectYear(p) {
@@ -496,15 +498,15 @@ function computePayInfo(p) {
   const isInvSt = p["案件進度"] === "請款中";
 
   if ((quote > 0 && paid >= quote) || (quote === 0 && paid > 0)) {
-    return { status: "已收款結清", cls: "settled", dot: "#557360", label: "已入帳", balance: 0, isSettled: true };
+    return { status: "已收款結清", cls: "settled", dot: "#4D7358", label: "已入帳", balance: 0, isSettled: true };
   }
   if (paid > 0 && paid < quote) {
-    return { status: "部分收款", cls: "partial", dot: "#5B7586", label: `餘 ${fmtPlain(balance)}`, balance, isSettled: false };
+    return { status: "部分收款", cls: "partial", dot: "#B47B38", label: `待收款 ${fmtPlain(balance)}`, balance, isSettled: false };
   }
   if (hasInv || isInvSt) {
-    return { status: "待收款", cls: "pending", dot: "#A67746", label: "待收款", balance, isSettled: false };
+    return { status: "待收款", cls: "pending", dot: "#B47B38", label: balance > 0 ? `待收款 ${fmtPlain(balance)}` : "待收款", balance, isSettled: false };
   }
-  return { status: "未請款", cls: "unbilled", dot: "#78756E", label: "未請款", balance, isSettled: false };
+  return { status: "未請款", cls: "unbilled", dot: "#71717A", label: "未請款", balance, isSettled: false };
 }
 
 function showToast(msg, type = "info", ms = 2600) {
@@ -584,6 +586,8 @@ async function loadAllData() {
     接案日期: normalizeYmd(p["接案日期"]) || p["接案日期"] || "",
     預計死線: normalizeYmd(p["預計死線"]) || p["預計死線"] || "",
     結案日期: normalizeYmd(p["結案日期"]) || p["結案日期"] || "",
+    印刷日: normalizeYmd(p["印刷日"]) || p["印刷日"] || "",
+    我方印刷: !!(p["我方印刷"] === true || String(p["我方印刷"] || "").toUpperCase() === "TRUE"),
     急件: isProjectUrgent(p),
   }));
   state.items = (Array.isArray(d.items) ? d.items : []).map((it) => ({
@@ -836,6 +840,9 @@ function getFilteredAndSortedProjects() {
       if (aClosed !== bClosed) return aClosed - bClosed;
 
       if (!aClosed) {
+        const aUrg = isProjectUrgent(a) ? 1 : 0;
+        const bUrg = isProjectUrgent(b) ? 1 : 0;
+        if (aUrg !== bUrg) return bUrg - aUrg;
         const ad = a["預計死線"] || "";
         const bd = b["預計死線"] || "";
         if (ad && bd) return ad.localeCompare(bd);
@@ -1024,9 +1031,9 @@ function renderProjectRows(list) {
       const autoExpanded = kw.length > 0 && pItems.length > 0;
       const expanded = autoExpanded || state.expandedIds.has(pid);
 
-      const est = num(p["細項估價加總"]);
       const quote = num(p["實際對外報價"]);
-      const overAmt = quote > 0 && est > quote ? est - quote : 0;
+      const actualCost = getProjectActualCost(p);
+      const overAmt = quote > 0 && actualCost > quote ? actualCost - quote : 0;
 
       const isCalOn = p["日曆同步狀態"] === "已同步";
       const nextItemDl = pItems
@@ -1036,6 +1043,11 @@ function renderProjectRows(list) {
       const displayDate = p["預計死線"] || nextItemDl || p["結案日期"] || "";
 
       const isUrgent = isProjectUrgent(p);
+      const hasPrintByUs = !!(p["我方印刷"] || num(p["印刷金額"]) > 0 || p["印刷日"]);
+      const printCostVal = num(p["印刷金額"]);
+      const printDateVal = normalizeYmd(p["印刷日"]);
+      const stBg = hexToRgba(st["色標"], 0.12);
+      const stBd = hexToRgba(st["色標"], 0.35);
       return `
         <div class="proj-row-block ${expanded ? "expanded" : ""} ${pay.isSettled ? "settled" : ""} ${isUrgent ? "is-urgent" : ""}">
           <div class="proj-row-main">
@@ -1056,6 +1068,11 @@ function renderProjectRows(list) {
                 <span class="num">${esc(pid)}</span>
                 ${pItems.length ? `<span class="num">${doneCnt}/${pItems.length} 細項</span>` : `<span>單件</span>`}
                 ${nextItemDl ? `<span class="num" style="color:var(--st-progress);">細項交期 ${esc(nextItemDl.slice(5))}</span>` : ""}
+                ${
+                  hasPrintByUs
+                    ? `<span class="print-badge-tag num">${printCostVal > 0 ? `代印 $${Math.round(printCostVal).toLocaleString("en-US")}` : "我方代印"}${printDateVal ? ` · 印 ${printDateVal.slice(5)}` : ""}</span>`
+                    : ""
+                }
                 ${stripProjectUrgentTag(p["客戶討論備註"]) && kw ? `<span>${highlightText(stripProjectUrgentTag(p["客戶討論備註"]), kw)}</span>` : ""}
               </div>
             </div>
@@ -1066,7 +1083,7 @@ function renderProjectRows(list) {
             </div>
 
             <div class="status-wrap">
-              <button class="status-tag" type="button" data-open-status-pop="${esc(pid)}">
+              <button class="status-tag" type="button" data-open-status-pop="${esc(pid)}" style="--st-col:${esc(st["色標"])};--st-bg:${stBg};--st-bd:${stBd};">
                 <span class="dot-6" style="background:${esc(st["色標"])};"></span>
                 <span>${esc(st["進度名稱"])}</span>
               </button>
@@ -1081,8 +1098,7 @@ function renderProjectRows(list) {
             </div>
 
             <div>
-              <span class="pay-tag ${pay.cls} num">
-                <span class="dot-6" style="background:${pay.dot};"></span>
+              <span class="pay-text ${pay.cls} num">
                 <span>${esc(pay.label)}</span>
               </span>
             </div>
@@ -1234,14 +1250,15 @@ function openStatusPopoverFixed(anchorEl, pid) {
     })
     .join("");
   pop.style.position = "fixed";
-  pop.style.zIndex = "1200";
+  pop.style.zIndex = "9999";
   pop.style.display = "block";
 
   const rect = anchorEl.getBoundingClientRect();
-  const popH = Math.min(280, pop.offsetHeight || state.statuses.length * 32 + 12);
-  const popW = Math.max(148, pop.offsetWidth || 148);
-  const spaceBelow = window.innerHeight - rect.bottom;
-  const top = spaceBelow >= popH + 10 ? rect.bottom + 5 : Math.max(8, rect.top - popH - 5);
+  const popH = Math.min(280, pop.offsetHeight || statusesList.length * 32 + 12);
+  const popW = Math.max(152, pop.offsetWidth || 152);
+  const safeBottom = window.innerWidth < 768 ? 74 : 10;
+  const spaceBelow = window.innerHeight - safeBottom - rect.bottom;
+  const top = spaceBelow >= popH + 8 ? rect.bottom + 5 : Math.max(8, rect.top - popH - 5);
   const left = Math.min(window.innerWidth - popW - 10, Math.max(8, rect.left));
   pop.style.top = `${Math.round(top)}px`;
   pop.style.left = `${Math.round(left)}px`;
@@ -1962,6 +1979,12 @@ function renderDrawerContent(pid) {
   $("dDeadline").value = p["預計死線"] || "";
   $("dCloseDate").value = p["結案日期"] || "";
   $("dDriveUrl").value = p["專案雲端資料夾連結"] || "";
+  const hasPrint = !!(p["我方印刷"] === true || String(p["我方印刷"] || "").toUpperCase() === "TRUE" || num(p["印刷金額"]) > 0 || p["印刷日"]);
+  if ($("dPrintByUs")) $("dPrintByUs").checked = hasPrint;
+  if ($("dPrintPanel")) $("dPrintPanel").style.display = hasPrint ? "block" : "none";
+  if ($("dPrintCost")) $("dPrintCost").value = p["印刷金額"] !== "" && p["印刷金額"] !== undefined && num(p["印刷金額"]) > 0 ? p["印刷金額"] : "";
+  if ($("dPrintDate")) $("dPrintDate").value = p["印刷日"] || "";
+  if ($("dPrintSpec")) $("dPrintSpec").value = p["印刷規格備註"] || "";
   $("dNotes").value = stripProjectUrgentTag(p["客戶討論備註"]);
   $("dInvoiceLog").value = p["請款單紀錄"] || "";
   updateDriveOpenLink();
@@ -1971,7 +1994,7 @@ function renderDrawerContent(pid) {
   const actualCost = getProjectActualCost(p);
   const netProfit = quote - actualCost;
   const marginPct = quote > 0 ? Math.round((netProfit / quote) * 100) : 0;
-  const overAmt = quote > 0 && est > quote ? est - quote : 0;
+  const overAmt = quote > 0 && actualCost > quote ? actualCost - quote : 0;
 
   let profitCol = "var(--st-done)";
   if (netProfit < 0) profitCol = "var(--st-alert)";
@@ -1980,9 +2003,9 @@ function renderDrawerContent(pid) {
   const cs = $("drawerCompareStrip");
   cs.className = `compare-strip ${overAmt > 0 || netProfit < 0 ? "overbudget" : ""}`;
   cs.innerHTML = `
-    <div class="compare-cell"><small>細項估價</small><strong class="num">${fmtMoney(est)}</strong></div>
+    <div class="compare-cell"><small>細項估價 (參考)</small><strong class="num">${fmtMoney(est)}</strong></div>
     <div class="compare-cell"><small>對外報價</small><strong class="num">${fmtMoney(quote)}</strong></div>
-    <div class="compare-cell"><small>實支成本</small><strong class="num">${fmtMoney(actualCost)}</strong></div>
+    <div class="compare-cell"><small>實際支出 (含代印)</small><strong class="num">${fmtMoney(actualCost)}</strong></div>
     <div class="compare-cell">
       <small>淨毛利 / 毛利率</small>
       <strong class="num" style="color:${profitCol};">
@@ -2031,15 +2054,16 @@ function openMiniCal(anchorEl, currentVal, onPick) {
   const pop = $("miniCal");
   pop.classList.add("open");
   const rect = anchorEl.getBoundingClientRect();
-  const w = 260;
-  const h = 290;
+  const w = 266;
+  const h = 296;
+  const safeBottom = window.innerWidth < 768 ? 74 : 10;
   let left = rect.left;
   let top = rect.bottom + 6;
   if (left + w > window.innerWidth - 10) left = window.innerWidth - w - 10;
   if (left < 10) left = 10;
-  if (top + h > window.innerHeight - 10) top = Math.max(10, rect.top - h - 6);
-  pop.style.left = `${left}px`;
-  pop.style.top = `${top}px`;
+  if (top + h > window.innerHeight - safeBottom) top = Math.max(10, rect.top - h - 6);
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
 }
 
 function closeMiniCal() {
@@ -3988,13 +4012,22 @@ async function handleSaveProjectDrawer() {
       預計死線: $("dDeadline").value,
       結案日期: $("dCloseDate").value,
       專案雲端資料夾連結: $("dDriveUrl").value.trim(),
+      我方印刷: !!($("dPrintByUs") && $("dPrintByUs").checked),
+      印刷金額: $("dPrintByUs") && $("dPrintByUs").checked ? $("dPrintCost").value : 0,
+      印刷日: $("dPrintByUs") && $("dPrintByUs").checked ? $("dPrintDate").value : "",
+      印刷規格備註: $("dPrintByUs") && $("dPrintByUs").checked ? $("dPrintSpec").value : "",
       客戶討論備註: mergedNotes,
       請款單紀錄: $("dInvoiceLog").value,
       急件: curUrg,
     });
     const idx = state.projects.findIndex((p) => p["Project_ID"] === state.activeProjectId);
     if (idx !== -1 && res.data) {
-      state.projects[idx] = { ...res.data, 急件: isProjectUrgent(res.data) || curUrg };
+      state.projects[idx] = {
+        ...res.data,
+        印刷日: normalizeYmd(res.data["印刷日"]) || res.data["印刷日"] || "",
+        我方印刷: !!(res.data["我方印刷"] === true || String(res.data["我方印刷"] || "").toUpperCase() === "TRUE"),
+        急件: isProjectUrgent(res.data) || curUrg,
+      };
     }
     renderAll();
     renderDrawerContent(state.activeProjectId);
@@ -4430,6 +4463,11 @@ function bindEvents() {
   if ($("drawerUrgentBtn")) {
     $("drawerUrgentBtn").addEventListener("click", () => {
       if (state.activeProjectId) handleToggleProjectUrgent(state.activeProjectId);
+    });
+  }
+  if ($("dPrintByUs")) {
+    $("dPrintByUs").addEventListener("change", (e) => {
+      if ($("dPrintPanel")) $("dPrintPanel").style.display = e.target.checked ? "block" : "none";
     });
   }
   $("toggleTodoFile").addEventListener("click", () => {

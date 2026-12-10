@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+TC:wght@400;500&family=Noto+Serif+TC:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261209j" />
+  <link rel="stylesheet" href="styles.css?v=20261210a" />
 </head>
 <body>
 
@@ -157,7 +157,7 @@
         <div class="conn-status">
           <span class="dot-6" style="background:var(--st-done);"></span>
           <span id="sidebarSyncText" class="num">連線中</span>
-          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261209j</span>
+          <span class="num" style="margin-left:auto;font-size:10px;color:var(--ink-muted);">v20261210a</span>
         </div>
         <button id="sidebarImportBtn" class="btn" type="button" style="width:100%;">
           <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
@@ -1208,6 +1208,29 @@
             </label>
             <input id="dDriveUrl" class="input" type="url" />
           </div>
+          <div class="drawer-print-box">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;font-weight:500;margin:0;">
+              <input id="dPrintByUs" type="checkbox" style="accent-color:var(--ink-primary);" />
+              <span>我方負責印刷發包</span>
+            </label>
+            <div id="dPrintPanel" style="display:none;margin-top:10px;">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="dPrintCost">印刷金額 (NT$)</label>
+                  <input id="dPrintCost" class="input num" type="number" min="0" step="1" placeholder="0" />
+                </div>
+                <div class="form-group">
+                  <label for="dPrintDate">印刷日</label>
+                  <input id="dPrintDate" class="input date-trigger num" type="text" readonly placeholder="點選印刷日" />
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="dPrintSpec">印刷規格備註</label>
+                <textarea id="dPrintSpec" class="textarea" style="min-height:56px;" placeholder="輸入紙質、磅數、尺寸、數量、後加工等印刷發包細節..."></textarea>
+              </div>
+            </div>
+          </div>
+
           <div class="form-group">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
               <label for="dNotes" style="margin:0;">客戶討論備註</label>
@@ -1653,6 +1676,6 @@
   <div id="statusPopoverFixed" class="status-popover status-popover-fixed" style="display:none;"></div>
   <div id="toastStack" class="toast-stack"></div>
 
-  <script src="app.js?v=20261209j"></script>
+  <script src="app.js?v=20261210a"></script>
 </body>
 </html>
