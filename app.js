@@ -212,16 +212,16 @@ function svgIcon(name, cls = "ico") {
 
 // ==================== 品牌 LOGO 管理（自動偵測 ＋ 本機記憶 ＋ 暗色反白） ====================
 
+const DEFAULT_ICON_SRC = "./icon.svg?v=20261210logo";
+
 function getActiveLogoSrc() {
-  return state.logoSrc || state.logoAutoDetected || "";
+  return state.logoSrc || state.logoAutoDetected || DEFAULT_ICON_SRC;
 }
 
 function renderBrandLogos() {
   const src = getActiveLogoSrc();
   const invertCls = state.logoAutoInvert ? "auto-invert" : "";
-  const markup = src
-    ? `<img class="brand-logo-img ${invertCls}" src="${esc(src)}" alt="AR 宅在家 × 企劃設計" />`
-    : DEFAULT_AR_LOGO_SVG;
+  const markup = `<img src="${esc(src)}" alt="宅在家 × 企劃設計" class="brand-logo ${invertCls}" />`;
 
   ["brandLogoSlot", "authLogoSlot", "settingsLogoPreview", "modalLogoPreview"].forEach((id) => {
     const el = $(id);
@@ -232,7 +232,7 @@ function renderBrandLogos() {
   if (hint) {
     if (state.logoSrc) hint.textContent = "已套用自訂品牌 LOGO（本機記憶）";
     else if (state.logoAutoDetected) hint.textContent = `已自動載入專案同層檔案：${state.logoAutoDetected}`;
-    else hint.textContent = "預設 AR 幾何線條徽標";
+    else hint.textContent = "目前使用專案根目錄 icon.svg";
   }
 
   if ($("prefLogoAutoInvert")) $("prefLogoAutoInvert").checked = state.logoAutoInvert;
@@ -3041,9 +3041,7 @@ function renderQuoteA4Sheet() {
   if ($("quoteTotalHint")) $("quoteTotalHint").textContent = `NT$ ${fmtPlain(total)}`;
 
   const logoSrc = getActiveLogoSrc();
-  const logoHtml = logoSrc
-    ? `<img src="${esc(logoSrc)}" alt="AR 宅在家 × 企劃設計" />`
-    : DEFAULT_AR_LOGO_SVG;
+  const logoHtml = `<img src="${esc(logoSrc)}" alt="宅在家 × 企劃設計" style="object-fit:contain;" />`;
 
   const title = ($("invDocTitle").value || "設計企劃專案").trim();
   const company = ($("invCompany").value || "—").trim();

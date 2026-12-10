@@ -237,14 +237,25 @@ button:hover > .ico,
   background: var(--bg-hover);
 }
 
+.brand-logo,
 .brand-logo-img {
   height: 28px;
-  width: auto;
+  width: 28px;
   max-width: 112px;
   object-fit: contain;
   display: block;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 2px;
+  background: var(--bg-surface);
   transition: filter 0.18s ease;
 }
+.auth-brand .brand-logo {
+  width: 38px;
+  height: 38px;
+  padding: 3px;
+}
+[data-theme="dark"] .brand-logo.auto-invert,
 [data-theme="dark"] .brand-logo-img.auto-invert {
   filter: invert(1);
 }
